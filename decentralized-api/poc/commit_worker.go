@@ -342,8 +342,8 @@ func storeCommitTimeoutHeight(height int64, deadline uint64) uint64 {
 }
 
 // Normally, batch models and wait until confirmed or expired and missing on chain.
-// In the last 3 blocks, retry unconfirmed models separately once per block.
-// All retries expire at the exchange deadline, stop sending then.
+// In the last 3 blocks, send models separately once per block, each only after its previous commit is confirmed or expired.
+// All of them expire at the exchange deadline, stop sending then.
 func (w *CommitWorker) maybeSubmitCommit(pocHeight int64, deadline uint64) {
 	if w.lastCommitted == nil {
 		w.lastCommitted = make(map[commitKey]commitState)
@@ -443,7 +443,8 @@ func (w *CommitWorker) maybeSubmitCommit(pocHeight int64, deadline uint64) {
 			}
 		}
 
-		if pending, ok := w.pending[key]; ok && !finalWindow && !samePayloadRetryable(pending, pending.absentHeight) {
+		// A model waits while its last commit can still land, so two never share a block.
+		if pending, ok := w.pending[key]; ok && !samePayloadRetryable(pending, pending.absentHeight) {
 			continue
 		}
 
@@ -571,7 +572,7 @@ func challengeCommitTimeoutHeight(height, finish int64) uint64 {
 }
 
 // Send after each model grows by more than 3% of its confirmed count.
-// In the last 3 sending blocks, retry models separately regardless of growth.
+// In the last 3 sending blocks, send models separately regardless of growth, each only after its previous commit is confirmed or expired.
 func (w *CommitWorker) maybeSubmitChallengeCommit(epochState *chainphase.EpochState) {
 	ch := OpenChallenges.Own(w.participantAddress)
 	if ch == nil || ch.StartHeight() <= 0 {
@@ -636,7 +637,7 @@ func (w *CommitWorker) maybeSubmitChallengeCommit(epochState *chainphase.EpochSt
 		if finalWindow && w.lastChallengeModelHeight[key] == height {
 			continue
 		}
-		if pending, ok := w.challengePending[key]; ok && !finalWindow && !samePayloadRetryable(pending, height) {
+		if pending, ok := w.challengePending[key]; ok && !samePayloadRetryable(pending, height) {
 			continue
 		}
 		last, hasLast := w.challengeLastCommitted[key]

@@ -111,7 +111,11 @@ func TestChallengeCommitLostTransactionRetriesAfterExpiry(t *testing.T) {
 	require.Equal(t, uint32(104), r.submissions[1].entries[0].Count)
 }
 
-func TestChallengeCommitFinalWindowRetriesPendingBatchSeparately(t *testing.T) {
+// Test flow:
+// 1. At 1995 both models go out in one batch.
+// 2. At 1996 to 1998 the chain shows count 103 for model a and 100 for model b, so the batch is still in flight and nothing is sent.
+// 3. Once the chain shows count 104 for both, the pending entries clear and nothing newer is left to send.
+func TestChallengeCommitFinalWindowWaitsForInFlightBatch(t *testing.T) {
 	w, r, ch := newChallengeFrequencyWorker(t)
 	growChallengeModel(t, w, "a", 104)
 	growChallengeModel(t, w, "b", 104)
@@ -120,40 +124,23 @@ func TestChallengeCommitFinalWindowRetriesPendingBatchSeparately(t *testing.T) {
 	require.Len(t, r.submissions, 1)
 	require.Len(t, r.submissions[0].entries, 2)
 	require.Equal(t, uint64(1998), r.submissions[0].timeout)
-	// An older count lands while count 104 is still pending.
 	ch.Commits[0] = &types.PoCV2StoreCommit{ModelId: "a", Count: 103}
 	for h := int64(1996); h <= 1998; h++ {
 		sendChallengeAt(w, ch, h)
-		require.Len(t, r.submissions, 1+2*int(h-1995))
-		for _, sub := range r.submissions[len(r.submissions)-2:] {
-			require.Len(t, sub.entries, 1)
-			require.Equal(t, uint64(1999), sub.timeout)
-			require.Equal(t, h, sub.height)
-		}
+		require.Len(t, r.submissions, 1, "the batch from 1995 is still in flight")
 		require.Equal(t, uint32(103), w.challengeLastCommitted[commitKey{500, "a"}].count)
 		require.Equal(t, uint32(104), w.challengePending[commitKey{500, "a"}].state.count)
-		n := len(r.submissions)
-		sendChallengeAt(w, ch, h)
-		require.Len(t, r.submissions, n)
 	}
-	sendChallengeAt(w, ch, 1999)
-	sendChallengeAt(w, ch, 2000)
-	require.Len(t, r.submissions, 7)
+	ch.Commits = []*types.PoCV2StoreCommit{{ModelId: "a", Count: 104}, {ModelId: "b", Count: 104}}
+	sendChallengeAt(w, ch, 1998)
+	require.Len(t, r.submissions, 1)
+	require.Empty(t, w.challengePending)
 }
 
-func TestChallengeCommitFinalWindowFlushesSmallGrowth(t *testing.T) {
-	w, r, ch := newChallengeFrequencyWorker(t)
-	growChallengeModel(t, w, "a", 101)
-	ch.Commits = []*types.PoCV2StoreCommit{{ModelId: "a", Count: 100}}
-	sendChallengeAt(w, ch, 1995)
-	require.Empty(t, r.submissions)
-	sendChallengeAt(w, ch, 1996)
-	require.Len(t, r.submissions, 1)
-	ch.Commits[0] = &types.PoCV2StoreCommit{ModelId: "a", Count: 101}
-	sendChallengeAt(w, ch, 1997)
-	require.Len(t, r.submissions, 1)
-}
-
+// Test flow:
+// 1. At 1996 model a fails to broadcast and model b goes out alone.
+// 2. A retry in the same block sends model a only, and model b stays at count 1 in flight.
+// 3. At 1997 both models have count 2 but the chain confirms only model b, so only model b sends again.
 func TestChallengeCommitFinalWindowFailureDoesNotBlockOtherModel(t *testing.T) {
 	w, r, ch := newChallengeFrequencyWorker(t)
 	growChallengeModel(t, w, "a", 1)
@@ -168,7 +155,23 @@ func TestChallengeCommitFinalWindowFailureDoesNotBlockOtherModel(t *testing.T) {
 	require.Len(t, r.submissions, 3)
 	require.Equal(t, "a", r.submissions[2].entries[0].ModelId)
 	require.Equal(t, uint32(1), w.challengePending[commitKey{500, "b"}].state.count)
+	growChallengeModel(t, w, "a", 2)
+	ch.Commits = []*types.PoCV2StoreCommit{{ModelId: "b", Count: 1}}
 	sendChallengeAt(w, ch, 1997)
-	require.Len(t, r.submissions, 5)
+	require.Len(t, r.submissions, 4, "model a's commit from 1996 is still in flight")
+	require.Equal(t, "b", r.submissions[3].entries[0].ModelId)
 	require.Equal(t, uint32(2), w.challengePending[commitKey{500, "b"}].state.count)
+}
+
+func TestChallengeCommitFinalWindowFlushesSmallGrowth(t *testing.T) {
+	w, r, ch := newChallengeFrequencyWorker(t)
+	growChallengeModel(t, w, "a", 101)
+	ch.Commits = []*types.PoCV2StoreCommit{{ModelId: "a", Count: 100}}
+	sendChallengeAt(w, ch, 1995)
+	require.Empty(t, r.submissions)
+	sendChallengeAt(w, ch, 1996)
+	require.Len(t, r.submissions, 1)
+	ch.Commits[0] = &types.PoCV2StoreCommit{ModelId: "a", Count: 101}
+	sendChallengeAt(w, ch, 1997)
+	require.Len(t, r.submissions, 1)
 }
