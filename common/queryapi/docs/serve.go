@@ -1,13 +1,13 @@
 package docs
 
 import (
-	"bytes"
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/labstack/echo/v4"
+
+	"common/queryapi/v1compat"
 )
 
 const (
@@ -15,8 +15,6 @@ const (
 	HeaderBlockHeight = "X-Block-Height"
 	headerETag        = "ETag"
 	headerIfNoneMatch = "If-None-Match"
-	// prettyIndent is the indent Echo uses for ?pretty.
-	prettyIndent = "  "
 	// matchAnyETag is the If-None-Match value that matches any stored representation.
 	matchAnyETag   = "*"
 	weakETagPrefix = "W/"
@@ -24,7 +22,7 @@ const (
 )
 
 // Serve answers one request with a stored document: 304 for a matching If-None-Match, the gzip bytes when the client accepts them, the stored bytes otherwise.
-// ?pretty re-indents the stored bytes, so the body equals what Echo's JSON writes for the same value.
+// ?pretty and a server in debug mode re-indent the stored bytes, so the body equals what v1compat.Write writes for the same value.
 func Serve(ctx echo.Context, doc *Doc) error {
 	header := ctx.Response().Header()
 	header.Set(headerETag, doc.ETag)
@@ -34,12 +32,8 @@ func Serve(ctx echo.Context, doc *Doc) error {
 	if matchesETag(ctx.Request().Header.Get(headerIfNoneMatch), doc.ETag) {
 		return ctx.NoContent(http.StatusNotModified)
 	}
-	if _, pretty := ctx.QueryParams()["pretty"]; pretty {
-		var indented bytes.Buffer
-		if err := json.Indent(&indented, doc.V1, "", prettyIndent); err != nil {
-			return err
-		}
-		return ctx.Blob(http.StatusOK, echo.MIMEApplicationJSON, indented.Bytes())
+	if v1compat.Indented(ctx) {
+		return v1compat.WriteEncoded(ctx, http.StatusOK, doc.V1)
 	}
 	if acceptsGzip(ctx.Request().Header.Get(echo.HeaderAcceptEncoding)) {
 		header.Set(echo.HeaderContentEncoding, encodingGzip)

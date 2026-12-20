@@ -1,29 +1,24 @@
-package queryapi
+package v1compat
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"strconv"
 
-	"common/utils"
-
-	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"github.com/cosmos/cosmos-sdk/codec"
-	cosmosed25519 "github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	gogoproto "github.com/cosmos/gogoproto/proto"
 
 	"common/queryapi/gen"
 )
 
-// protoToAPIJSON is the public query-API encoding for gogo protobuf payloads:
+// ProtoAPI is the /v1 encoding for gogo protobuf payloads:
 // integers are JSON numbers, protobuf enums are names.
 //
 // codec.ProtoMarshalJSON (protojson) already emits enum names but stringifies
 // int64/uint64. encoding/json on the Go struct keeps numbers but emits enum
 // ints. This helper starts from protojson and rewrites numeric fields.
-func protoToAPIJSON(msg gogoproto.Message) (gen.RawProtoJson, error) {
-	raw, err := protoToRawJSON(msg)
+func ProtoAPI(msg gogoproto.Message) (gen.RawProtoJson, error) {
+	raw, err := protoRaw(msg)
 	if err != nil {
 		return nil, err
 	}
@@ -31,21 +26,10 @@ func protoToAPIJSON(msg gogoproto.Message) (gen.RawProtoJson, error) {
 	return raw, nil
 }
 
-func protoToAPIJSONPtr(msg gogoproto.Message) (*gen.RawProtoJson, error) {
-	raw, err := protoToAPIJSON(msg)
-	if err != nil {
-		return nil, err
-	}
-	if raw == nil {
-		return nil, nil
-	}
-	return &raw, nil
-}
-
-// protoToRawJSON converts a gogo protobuf message into a JSON-safe value suitable
+// protoRaw converts a gogo protobuf message into a JSON-safe value suitable
 // for gen.RawProtoJson fields. Standard encoding/json cannot marshal messages that
 // contain gogoproto Any fields (e.g. validator pubkeys).
-func protoToRawJSON(msg gogoproto.Message) (gen.RawProtoJson, error) {
+func protoRaw(msg gogoproto.Message) (gen.RawProtoJson, error) {
 	if msg == nil {
 		return nil, nil
 	}
@@ -61,17 +45,6 @@ func protoToRawJSON(msg gogoproto.Message) (gen.RawProtoJson, error) {
 		return nil, err
 	}
 	return out, nil
-}
-
-func protoToRawJSONPtr(msg gogoproto.Message) (*gen.RawProtoJson, error) {
-	raw, err := protoToRawJSON(msg)
-	if err != nil {
-		return nil, err
-	}
-	if raw == nil {
-		return nil, nil
-	}
-	return &raw, nil
 }
 
 func coerceProtoJSONNumbers(msg gogoproto.Message, v any) {
@@ -201,51 +174,4 @@ func parseJSONUint(v any) (uint64, bool) {
 	default:
 		return 0, false
 	}
-}
-
-// validatorToDapiJSON encodes a Comet validator in the legacy dapi shape:
-// hex-uppercase address, base64 pub_key string, and numeric int64 fields.
-// Legacy dapi marshaled native comet types.Validator with encoding/json, so
-// voting_power / proposer_priority were JSON numbers, not strings.
-func validatorToDapiJSON(v *cmtservice.Validator) (gen.RawProtoJson, error) {
-	if v == nil {
-		return nil, fmt.Errorf("nil validator")
-	}
-	if v.PubKey == nil {
-		return nil, fmt.Errorf("validator %q missing pub_key", v.Address)
-	}
-
-	var sdkPubKey cosmosed25519.PubKey
-	if err := gogoproto.Unmarshal(v.PubKey.Value, &sdkPubKey); err != nil {
-		return nil, err
-	}
-
-	pubKeyStr := utils.PubKeyToString(&sdkPubKey)
-	address, err := utils.ValidatorKeyToHexAddress(pubKeyStr)
-	if err != nil {
-		return nil, err
-	}
-
-	return gen.RawProtoJson(map[string]any{
-		"address":           address,
-		"pub_key":           pubKeyStr,
-		"voting_power":      v.VotingPower,
-		"proposer_priority": v.ProposerPriority,
-	}), nil
-}
-
-func validatorsToRawJSON(vals []*cmtservice.Validator) ([]gen.RawProtoJson, error) {
-	if len(vals) == 0 {
-		return []gen.RawProtoJson{}, nil
-	}
-
-	out := make([]gen.RawProtoJson, len(vals))
-	for i, v := range vals {
-		raw, err := validatorToDapiJSON(v)
-		if err != nil {
-			return nil, err
-		}
-		out[i] = raw
-	}
-	return out, nil
 }

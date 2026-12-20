@@ -39,7 +39,7 @@ var (
 	epochNumberAtRead = epochLatestRead
 )
 
-// DocumentHandlers serves the epoch clock, the epoch participants and the participants list from documents built at a committed height and stored as encoded bytes.
+// DocumentHandlers serves the epoch clock, the epoch participants, the participants list and the routes of documents_routes.go from documents built at a committed height and stored as encoded bytes.
 // Until the first commit is known it serves exactly as Handlers does.
 // The documents go through the same sharedRead limits as Handlers: one load per key, a bounded number of loads and keys, a busy answer for a slow node.
 type DocumentHandlers struct {
@@ -55,6 +55,8 @@ type DocumentHandlers struct {
 	participants *sharedRead[*docs.Doc]
 	epochs       *epochDocuments
 	epochNumbers *sharedRead[uint64]
+	// reads holds the documents of the routes in documents_routes.go, one read per kind.
+	reads map[docs.DocKind]*sharedRead[*docs.Doc]
 }
 
 var _ gen.ServerInterface = (*DocumentHandlers)(nil)
@@ -69,6 +71,7 @@ func NewDocumentHandlers(client ChainClient, chainAt func(height int64) ChainCli
 		participants: newSharedRead[*docs.Doc](allParticipantsRead),
 		epochs:       newEpochDocuments(now),
 		epochNumbers: newSharedRead[uint64](epochNumberAtRead),
+		reads:        routeDocumentReads(now),
 	}
 	d.participants.lifetime = func(_ *docs.Doc, took time.Duration) (time.Duration, time.Duration, bool) {
 		return participantsLifetime(gen.ParticipantsResponse{}, took)

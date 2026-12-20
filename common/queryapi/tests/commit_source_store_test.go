@@ -72,8 +72,10 @@ type recordedCall struct {
 // recordingConn counts the calls that reach the fake node and keeps the height each was pinned to.
 type recordingConn struct {
 	grpc.ClientConnInterface
-	mu    sync.Mutex
-	calls []recordedCall
+	// beforeInvoke, when set, runs on every call before it reaches the fake node.
+	beforeInvoke func(method string)
+	mu           sync.Mutex
+	calls        []recordedCall
 }
 
 func (r *recordingConn) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
@@ -85,6 +87,9 @@ func (r *recordingConn) Invoke(ctx context.Context, method string, args, reply a
 	r.mu.Lock()
 	r.calls = append(r.calls, call)
 	r.mu.Unlock()
+	if r.beforeInvoke != nil {
+		r.beforeInvoke(call.method)
+	}
 	return r.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
 }
 
@@ -139,6 +144,17 @@ var storeRoutes = map[string]bool{
 	"GET /v1/epochs/:epoch":              true,
 	"GET /v1/epochs/:epoch/participants": true,
 	"GET /v1/participants":               true,
+
+	"GET /v1/models":                   true,
+	"GET /v1/pricing":                  true,
+	"GET /v1/governance/models":        true,
+	"GET /v1/governance/models-legacy": true,
+	"GET /v1/restrictions/status":      true,
+	"GET /v1/restrictions/exemptions":  true,
+	"GET /v1/bridge/addresses":         true,
+	"GET /v1/bls/epoch/:id":            true,
+	"GET /v1/bls/epochs/:id":           true,
+	"GET /v1/poc-batches/:epoch":       true,
 }
 
 // Test flow:

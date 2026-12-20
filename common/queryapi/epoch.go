@@ -3,14 +3,11 @@ package queryapi
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
-	cryptotypes "github.com/cometbft/cometbft/proto/tendermint/crypto"
-	comettypes "github.com/cometbft/cometbft/types"
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"github.com/golang/protobuf/proto"
 	"github.com/labstack/echo/v4"
@@ -20,6 +17,7 @@ import (
 	"common/logging"
 	"common/observability"
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 	"common/utils"
 )
 
@@ -32,7 +30,7 @@ func (h *Handlers) GetEpoch(ctx echo.Context, epoch string) error {
 	if err != nil {
 		return err
 	}
-	return ctx.JSON(http.StatusOK, response)
+	return v1compat.Write(ctx, http.StatusOK, response)
 }
 
 // buildEpochResponse reads the epoch clock from c; its errors are already HTTP errors.
@@ -54,7 +52,7 @@ func buildEpochResponse(ctx context.Context, c ChainClient) (gen.EpochResponse, 
 	// active_confirmation_poc_event is omitted when there is no active event.
 	var activeConfirmationPoc *gen.RawProtoJson
 	if epochInfo.ActiveConfirmationPocEvent != nil {
-		raw, err := protoToAPIJSON(epochInfo.ActiveConfirmationPocEvent)
+		raw, err := v1compat.ProtoAPI(epochInfo.ActiveConfirmationPocEvent)
 		if err != nil {
 			logging.Error("Failed to encode confirmation PoC event", inferencetypes.Server, "error", err)
 			return gen.EpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to encode confirmation PoC event")
@@ -103,7 +101,7 @@ func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) er
 		if err != nil {
 			return sharedReadError(ctx, err)
 		}
-		return ctx.JSON(http.StatusOK, answer.resp)
+		return v1compat.Write(ctx, http.StatusOK, answer.resp)
 	}
 
 	// A number is parsed without a chain query, and the parsed value is the
@@ -131,7 +129,7 @@ func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) er
 	if err != nil {
 		return sharedReadError(ctx, err)
 	}
-	return ctx.JSON(http.StatusOK, answer.resp)
+	return v1compat.Write(ctx, http.StatusOK, answer.resp)
 }
 
 // epochAnswer is what is stored for an epoch.
@@ -367,15 +365,7 @@ func loadEpochCore(ctx context.Context, c ChainClient, epoch uint64, queryHeight
 	// Convert gRPC proof ops to the comet crypto type once: it is both what
 	// proof verification needs and the exact type legacy dapi returned in the
 	// response (encoding/json shape).
-	var cryptoProofOps *cryptotypes.ProofOps
-	if result.ProofOps != nil {
-		if bz, err := json.Marshal(result.ProofOps); err == nil {
-			var converted cryptotypes.ProofOps
-			if err := json.Unmarshal(bz, &converted); err == nil {
-				cryptoProofOps = &converted
-			}
-		}
-	}
+	cryptoProofOps := v1compat.ProofOps(result.ProofOps)
 
 	// Non-fatal server-side proof verification: confirms the returned value is
 	// anchored to the committed app hash at CreatedAtBlockHeight+1.
@@ -413,7 +403,7 @@ func loadEpochCore(ctx context.Context, c ChainClient, epoch uint64, queryHeight
 	// ProtoMarshalJSON would stringify key int64 fields.
 	activeParticipantsJSON := activeParticipants
 
-	validators, err := validatorsToRawJSON(chainValidators)
+	validators, err := v1compat.Validators(chainValidators)
 	if err != nil {
 		logging.Error("Failed to encode validators", inferencetypes.Participants, "error", err)
 		return nil, err
@@ -424,10 +414,8 @@ func loadEpochCore(ctx context.Context, c ChainClient, epoch uint64, queryHeight
 	// stringify int64s and change the header shape.
 	var block *gen.RawProtoJson
 	if blockP1Resp != nil && blockP1Resp.Block != nil {
-		// ValidateBasic errors (e.g. missing LastCommit) are ignored on purpose:
-		// legacy dapi returned the RPC block without validating it.
-		cometBlock, convErr := comettypes.BlockFromProto(blockP1Resp.Block)
-		if cometBlock != nil {
+		cometBlock, convErr := v1compat.CometBlock(blockP1Resp.Block) //nolint:staticcheck // the deprecated Block is what legacy dapi returned; sdk_block has another shape
+		if convErr == nil {
 			var raw gen.RawProtoJson = cometBlock
 			block = &raw
 		} else {

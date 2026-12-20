@@ -11,11 +11,12 @@ import (
 
 	"common/logging"
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // Ported from decentralized-api/internal/server/public/server.go:173
 func (h *Handlers) GetStatus(ctx echo.Context) error {
-	return ctx.JSON(http.StatusOK, gen.StatusResponse{Status: "ok"})
+	return v1compat.Write(ctx, http.StatusOK, gen.StatusResponse{Status: "ok"})
 }
 
 // Ported from decentralized-api/internal/server/public/app_info_handlers.go:13
@@ -23,12 +24,12 @@ func (h *Handlers) GetVersions(ctx echo.Context) error {
 	resp, err := h.chain.CometServiceClient().GetNodeInfo(ctx.Request().Context(), &cmtservice.GetNodeInfoRequest{})
 	if err != nil {
 		logging.Error("Failed to get node info from cosmos node", types.Server, "error", err)
-		return ctx.JSON(http.StatusInternalServerError, map[string]string{
+		return v1compat.Write(ctx, http.StatusInternalServerError, map[string]string{
 			"error": "failed to get node info",
 		})
 	}
 	nv := resp.ApplicationVersion
-	return ctx.JSON(http.StatusOK, gen.VersionsResponse{
+	return v1compat.Write(ctx, http.StatusOK, gen.VersionsResponse{
 		Timestamp: time.Now().UTC().Format(time.RFC3339),
 		ApiVersion: gen.ApiVersion{
 			ApplicationName: version.AppName,

@@ -1,6 +1,7 @@
 package queryapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -8,25 +9,31 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // See: decentralized-api/internal/server/public/bridge_handlers.go:375
 func (h *Handlers) GetBridgeAddresses(ctx echo.Context, params gen.GetBridgeAddressesParams) error {
-	resp, err := h.chain.InferenceQueryClient().BridgeAddressesByChain(
-		ctx.Request().Context(),
-		&inferencetypes.QueryBridgeAddressesByChainRequest{ChainId: params.Chain},
-	)
+	response, err := buildBridgeAddresses(ctx.Request().Context(), h.chain, params.Chain)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Sprintf("Failed to get addresses for chain '%s': %v", params.Chain, err))
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+func buildBridgeAddresses(reqCtx context.Context, c ChainClient, chainName string) (gen.BridgeAddressesResponse, error) {
+	resp, err := c.InferenceQueryClient().BridgeAddressesByChain(reqCtx, &inferencetypes.QueryBridgeAddressesByChainRequest{ChainId: chainName})
+	if err != nil {
+		return gen.BridgeAddressesResponse{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Sprintf("Failed to get addresses for chain '%s': %v", chainName, err))
 	}
 
 	var addresses []string
 	for _, a := range resp.Addresses {
 		addresses = append(addresses, a.Address)
 	}
-	return ctx.JSON(http.StatusOK, gen.BridgeAddressesResponse{
-		ChainName: params.Chain,
-		ChainId:   params.Chain,
+	return gen.BridgeAddressesResponse{
+		ChainName: chainName,
+		ChainId:   chainName,
 		Addresses: addresses,
-	})
+	}, nil
 }

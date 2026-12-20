@@ -10,6 +10,7 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // allParticipantsRead shares one scan of every participant between all callers
@@ -77,7 +78,7 @@ func (h *Handlers) GetParticipants(ctx echo.Context) error {
 	if err != nil {
 		return sharedReadError(ctx, err)
 	}
-	return ctx.JSON(http.StatusOK, resp)
+	return v1compat.Write(ctx, http.StatusOK, resp)
 }
 
 // scanParticipants reads every participant with its balance from the chain.
@@ -144,7 +145,7 @@ func (h *Handlers) GetParticipant(ctx echo.Context, address string) error {
 	if resp == nil {
 		return echo.NewHTTPError(http.StatusNotFound, "Account not found")
 	}
-	return ctx.JSON(http.StatusOK, gen.AccountDto{
+	return v1compat.Write(ctx, http.StatusOK, gen.AccountDto{
 		Pubkey:  resp.Pubkey,
 		Balance: resp.Balance,
 		Denom:   resp.Denom,

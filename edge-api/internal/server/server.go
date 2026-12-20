@@ -44,7 +44,7 @@ const (
 //   - GET /metrics — Prometheus series, kept off the public proxy
 //   - /v1/... (queryapi: status, participants, models, epochs, BLS, etc.)
 //
-// commits delivers the heights the chain commits. With it, the epoch clock, the epoch participants and the participants list are served from documents built at the committed height; nil keeps every route reading the chain per request.
+// commits delivers the heights the chain commits. With it, the /v1 routes that read the node and repeat per height are served from documents built at the committed height, see common/queryapi/docs/README.md; nil keeps every route reading the chain per request.
 func New(chainClient *chain.Client, commits <-chan docs.CommitEvent) *Server {
 	return newServer(chainClient, commits, time.Now)
 }

@@ -158,3 +158,24 @@ func TestServe_PrettyEqualsEchosIndentedJSON(t *testing.T) {
 
 	assert.Equal(t, recorder.Body.String(), served.Body.String())
 }
+
+// Test flow:
+//  1. Serve the stored document from an Echo server in debug mode, and answer the same value with Echo's JSON response from another.
+//  2. Expect identical indented bytes without ?pretty.
+func TestServe_DebugModeIndentsLikeEchosJSON(t *testing.T) {
+	body := sampleBody{Name: "x", Count: 3, Note: "<n>"}
+	reference := echo.New()
+	reference.Debug = true
+	reference.GET("/json", func(c echo.Context) error { return c.JSON(http.StatusOK, body) })
+	want := httptest.NewRecorder()
+	reference.ServeHTTP(want, httptest.NewRequest(http.MethodGet, "/json", nil))
+
+	debugging := echo.New()
+	debugging.Debug = true
+	doc := newSampleDoc(t, 1, body)
+	debugging.GET("/doc", func(c echo.Context) error { return docs.Serve(c, doc) })
+	got := httptest.NewRecorder()
+	debugging.ServeHTTP(got, httptest.NewRequest(http.MethodGet, "/doc", nil))
+
+	assert.Equal(t, want.Body.String(), got.Body.String())
+}

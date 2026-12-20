@@ -1,4 +1,4 @@
-package queryapi
+package v1compat
 
 import (
 	"encoding/json"
@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestValidatorsToRawJSON_FlattensPubKeyToBase64String(t *testing.T) {
+// Test flow:
+//  1. Encode a validator whose public key is a protobuf Any.
+//  2. Expect a base64 pub_key string, the hex-uppercase address derived from it, and voting power and priority as JSON numbers, as legacy dapi's encoding/json wrote them.
+func TestValidators_FlattensPubKeyToBase64String(t *testing.T) {
 	pk := cosmosed25519.PubKey{Key: bytes32("01234567890123456789012345678901")}
 	anyPK, err := codectypes.NewAnyWithValue(&pk)
 	require.NoError(t, err)
@@ -25,7 +28,7 @@ func TestValidatorsToRawJSON_FlattensPubKeyToBase64String(t *testing.T) {
 		ProposerPriority: -7,
 	}
 
-	out, err := validatorsToRawJSON([]*cmtservice.Validator{val})
+	out, err := Validators([]*cmtservice.Validator{val})
 	require.NoError(t, err)
 	require.Len(t, out, 1)
 
@@ -42,7 +45,6 @@ func TestValidatorsToRawJSON_FlattensPubKeyToBase64String(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expectedAddr, address)
 
-	// Legacy dapi (encoding/json on comet types.Validator) emitted numbers.
 	require.Equal(t, int64(100), m["voting_power"])
 	require.Equal(t, int64(-7), m["proposer_priority"])
 
@@ -51,7 +53,10 @@ func TestValidatorsToRawJSON_FlattensPubKeyToBase64String(t *testing.T) {
 	require.NotContains(t, string(b), "@type")
 }
 
-func TestProtoToRawJSON_ValidatorWithPubKeyAny(t *testing.T) {
+// Test flow:
+//  1. Convert a validator with an Any public key to the raw JSON value.
+//  2. Expect it to encode with encoding/json and to carry pub_key.
+func TestProtoRaw_ValidatorWithPubKeyAny(t *testing.T) {
 	pk := cosmosed25519.PubKey{Key: bytes32("01234567890123456789012345678901")}
 	anyPK, err := codectypes.NewAnyWithValue(&pk)
 	require.NoError(t, err)
@@ -62,10 +67,10 @@ func TestProtoToRawJSON_ValidatorWithPubKeyAny(t *testing.T) {
 		VotingPower: 100,
 	}
 
-	_, err = validatorsToRawJSON([]*cmtservice.Validator{val})
+	_, err = Validators([]*cmtservice.Validator{val})
 	require.NoError(t, err)
 
-	raw, err := protoToRawJSON(val)
+	raw, err := protoRaw(val)
 	require.NoError(t, err)
 
 	b, err := json.Marshal(raw)
@@ -73,8 +78,11 @@ func TestProtoToRawJSON_ValidatorWithPubKeyAny(t *testing.T) {
 	require.Contains(t, string(b), "pub_key")
 }
 
-func TestProtoToAPIJSON_EnumNamesAndNumericInts(t *testing.T) {
-	raw, err := protoToAPIJSON(&blstypes.EpochBLSData{
+// Test flow:
+//  1. Convert BLS epoch data that has 64-bit integers and an enum.
+//  2. Expect the integers as JSON numbers and the enum as its name.
+func TestProtoAPI_EnumNamesAndNumericInts(t *testing.T) {
+	raw, err := ProtoAPI(&blstypes.EpochBLSData{
 		EpochId:                     7,
 		DkgPhase:                    blstypes.DKGPhase_DKG_PHASE_COMPLETED,
 		DealingPhaseDeadlineBlock:   100,
