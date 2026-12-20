@@ -57,7 +57,7 @@ func senderKeys() []*secp256k1.PrivKey {
 }
 
 // fundedGenesisBytes extends the genesis of genesisBytes with accounts and balances for the senders.
-func fundedGenesisBytes(t *testing.T, app *App, consensusKey *ed25519.PrivKey, senders []*secp256k1.PrivKey) []byte {
+func fundedGenesisBytes(t testing.TB, app *App, consensusKey *ed25519.PrivKey, senders []*secp256k1.PrivKey) []byte {
 	t.Helper()
 	var genesis map[string]json.RawMessage
 	if err := json.Unmarshal(genesisBytes(t, app, consensusKey), &genesis); err != nil {
@@ -89,7 +89,7 @@ func fundedGenesisBytes(t *testing.T, app *App, consensusKey *ed25519.PrivKey, s
 	return encoded
 }
 
-func openFundedChain(t *testing.T, options Options, consensusKey *ed25519.PrivKey, senders []*secp256k1.PrivKey) *App {
+func openFundedChain(t testing.TB, options Options, consensusKey *ed25519.PrivKey, senders []*secp256k1.PrivKey) *App {
 	t.Helper()
 	options.Home = t.TempDir()
 	options.ChainID = testChainID
@@ -124,7 +124,7 @@ func hasFastNodeIndex(t *testing.T, app *App) bool {
 }
 
 // signedSend returns a signed bank send of sendAmount from the sender to the recipient.
-func signedSend(t *testing.T, app *App, sender *secp256k1.PrivKey, recipient sdk.AccAddress, sequence uint64) []byte {
+func signedSend(t testing.TB, app *App, sender *secp256k1.PrivKey, recipient sdk.AccAddress, sequence uint64) []byte {
 	t.Helper()
 	from := sdk.AccAddress(sender.PubKey().Address())
 	height, _ := app.LastCommit()
@@ -160,7 +160,7 @@ func signedSend(t *testing.T, app *App, sender *secp256k1.PrivKey, recipient sdk
 	return encoded
 }
 
-func mustSign(t *testing.T, key *secp256k1.PrivKey, message []byte) []byte {
+func mustSign(t testing.TB, key *secp256k1.PrivKey, message []byte) []byte {
 	t.Helper()
 	signature, err := key.Sign(message)
 	if err != nil {
@@ -170,7 +170,7 @@ func mustSign(t *testing.T, key *secp256k1.PrivKey, message []byte) []byte {
 }
 
 // commitBlock runs one block through FinalizeBlock and Commit and returns the response and the store writes.
-func commitBlock(t *testing.T, app *App, height int64, proposer []byte, transactions [][]byte) (*abci.ResponseFinalizeBlock, []changeset.Change) {
+func commitBlock(t testing.TB, app *App, height int64, proposer []byte, transactions [][]byte) (*abci.ResponseFinalizeBlock, []changeset.Change) {
 	t.Helper()
 	response, err := app.FinalizeBlock(&abci.RequestFinalizeBlock{
 		Height: height, Txs: transactions, ProposerAddress: proposer, Time: genesisTime.Add(time.Duration(height) * blockInterval),

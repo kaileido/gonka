@@ -14,13 +14,13 @@ import (
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	cmttypes "github.com/cometbft/cometbft/types"
 	dbm "github.com/cosmos/cosmos-db"
-	"github.com/cosmos/cosmos-sdk/baseapp"
 	"github.com/cosmos/cosmos-sdk/client/flags"
 	"github.com/cosmos/cosmos-sdk/server"
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	inferenceapp "github.com/productscience/inference/app"
+	"github.com/productscience/inference/stream"
 
 	"replayd/capture"
 	"replayd/changeset"
@@ -39,6 +39,8 @@ const (
 	noMempool       = -1
 	// coinType is CoinType of inference-chain/cmd/inferenced/cmd/config.go; importing that package would add the node CLI's dependencies to this module.
 	coinType = 1200
+	// streamEnabledOption is the app.toml key [stream] enabled.
+	streamEnabledOption = "stream.enabled"
 )
 
 // Options selects the home directory, chain ID and storage settings of one app instance; the zero storage settings are goleveldb, fast node on and no IAVL node cache.
@@ -48,6 +50,10 @@ type Options struct {
 	DBBackend           dbm.BackendType
 	IAVLDisableFastNode bool
 	IAVLCacheSize       int
+	// StreamEnabled switches on the stream publisher of the app, as [stream] enabled does in app.toml; its socket is never started.
+	StreamEnabled bool
+	// ExtraListeners run after the stream listener and before the capture listener.
+	ExtraListeners []storetypes.ABCIListener
 }
 
 // App is one in-process gonka app with a changeset listener attached.
@@ -106,14 +112,16 @@ func Open(options Options) (*App, error) {
 		// The backend stays out of these options because it would also pick the backend of the snapshot metadata database that a node's snapshots bring.
 		server.FlagDisableIAVLFastNode: options.IAVLDisableFastNode,
 		server.FlagIAVLCacheSize:       options.IAVLCacheSize,
+		streamEnabledOption:            options.StreamEnabled,
 	}
-	baseOptions := append(server.DefaultBaseappOptions(appOpts), func(base *baseapp.BaseApp) {
-		base.SetStreamingManager(storetypes.StreamingManager{ABCIListeners: []storetypes.ABCIListener{listener}})
-	})
-	built, err := inferenceapp.New(log.NewNopLogger(), db, true, appOpts, nil, baseOptions...)
+	built, err := inferenceapp.New(log.NewNopLogger(), db, true, appOpts, nil, server.DefaultBaseappOptions(appOpts)...)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("build app: %w", err), db.Close())
 	}
+	manager := built.StreamingManager()
+	manager.ABCIListeners = append(manager.ABCIListeners, options.ExtraListeners...)
+	manager.ABCIListeners = append(manager.ABCIListeners, listener)
+	built.SetStreamingManager(manager)
 	built.CommitMultiStore().AddListeners(persistentStoreKeys(built))
 	return &App{app: built, db: db, listener: listener, chainID: options.ChainID}, nil
 }
@@ -139,6 +147,11 @@ func (gonka *App) RestoreSnapshot(height uint64, format uint32) error {
 		return fmt.Errorf("restore snapshot %d/%d: %w", height, format, err)
 	}
 	return nil
+}
+
+// StreamRing returns the ring of the stream publisher, or nil when Options.StreamEnabled was false.
+func (gonka *App) StreamRing() *stream.Ring {
+	return gonka.app.StreamRing()
 }
 
 // Close closes the app's stores.

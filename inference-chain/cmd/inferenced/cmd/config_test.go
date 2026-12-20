@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/productscience/inference/app"
+	"github.com/productscience/inference/stream"
 )
 
 const (
@@ -132,5 +133,39 @@ func TestInitCometBFTConfig_SubscriptionRoom(t *testing.T) {
 	cfg := initCometBFTConfig()
 	if cfg.RPC.MaxSubscriptionsPerClient != 10 {
 		t.Fatalf("max_subscriptions_per_client = %d, want 10", cfg.RPC.MaxSubscriptionsPerClient)
+	}
+}
+
+// Test flow:
+// 1. Render the shipped app.toml and read its [stream] section through stream.ConfigFromOptions, as app.New does.
+// 2. The shipped file has the publisher off with the default ring size.
+// 3. Merge each profile over it: the read node turns the publisher on, the validator keeps it off, both keep the ring size.
+func TestStreamSectionIsOffByDefaultAndOnForTheReadNode(t *testing.T) {
+	shippedApp, _ := renderShippedConfigs(t)
+	readOptions := func(t *testing.T, text string) stream.Config {
+		t.Helper()
+		reader := viper.New()
+		reader.SetConfigType("toml")
+		require.NoError(t, reader.ReadConfig(strings.NewReader(text)))
+		config, err := stream.ConfigFromOptions(reader)
+		require.NoError(t, err)
+		return config
+	}
+
+	require.Equal(t, stream.DefaultConfig(), readOptions(t, shippedApp))
+
+	tests := []struct {
+		profile string
+		enabled bool
+	}{
+		{profile: "validator", enabled: false},
+		{profile: "read-node", enabled: true},
+	}
+	for _, test := range tests {
+		t.Run(test.profile, func(t *testing.T) {
+			mergedApp, err := MergeTomlFiles(shippedApp, readProfile(t, test.profile, "app.toml"))
+			require.NoError(t, err)
+			require.Equal(t, stream.Config{Enabled: test.enabled, RingBlocks: stream.DefaultRingBlocks}, readOptions(t, mergedApp))
+		})
 	}
 }

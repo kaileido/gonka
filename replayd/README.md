@@ -68,6 +68,10 @@ The storage gate itself runs on a node, not in this test, and the change that ad
 
 replayd reads a CometBFT blockstore, a state database and the snapshot metadata database of a source node only as goleveldb. A home created with the new defaults is on Pebble, so before the first start of a local chain for the smoke run above set `db_backend` and `app-db-backend` to `"goleveldb"` in its `config.toml` and `app.toml`. Reading Pebble homes is not built.
 
+## Stream publisher
+
+The stream publisher of `inference-chain/stream` ([`inference-chain/stream/README.md`](../inference-chain/stream/README.md)) must change nothing the chain computes. `gonkaapp.Options` takes `StreamEnabled`, which sets `[stream] enabled`, and `ExtraListeners`, which run after the publisher's listener and before the capture listener. `TestStreamPublisherLeavesTheAppHashGasEventsAndWritesUnchanged` runs one chain with the publisher off and one with it on and compares the app hash, the tx results with their gas, the events and the store writes at every height, and checks that the frames in the ring equal the finalize response and the captured writes. `TestNeutralityCheckFailsWhenAListenerMutatesAWriteOrGas` runs the same comparison with a listener that flips a write value or raises a gas value in place, and it must report both. `go test -bench CommitStreamOnOff -benchtime=40x -run '^$' ./gonkaapp` reports the p99 of `FinalizeBlock` and `Commit` with the publisher off and on; a shared machine is too noisy to resolve 1 ms, so the commit gate runs on a node.
+
 ## Gates
 
 Run from `replayd/`: `go build ./...`, `go vet ./...`, `gofmt -l .`, `go test -race ./...`, `golangci-lint run ./...`. CI runs the build and tests in `.github/workflows/verify.yml` and the lint in `.github/workflows/replayd_lint.yml`, which also runs on a change under `inference-chain/` because `replayd` links it through `replace`.

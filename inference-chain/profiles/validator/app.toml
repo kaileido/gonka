@@ -8,3 +8,7 @@ address = "tcp://127.0.0.1:1317"
 
 [grpc]
 address = "127.0.0.1:9090"
+
+[stream]
+enabled = false
+ring-blocks = 64

@@ -26,7 +26,7 @@ const (
 	genesisValidatorStake = 10_000_000_000
 )
 
-func genesisBytes(t *testing.T, app *App, consensusKey *ed25519.PrivKey) []byte {
+func genesisBytes(t testing.TB, app *App, consensusKey *ed25519.PrivKey) []byte {
 	t.Helper()
 	operator := sdk.AccAddress(consensusKey.PubKey().Address())
 	validatorAddress := sdk.ValAddress(operator)

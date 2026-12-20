@@ -1,0 +1,56 @@
+syntax = "proto3";
+package gonka.stream.v1;
+
+import "gogoproto/gogo.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/productscience/inference/stream/streamv1";
+
+// BlockFrame is what one finalized block produced, copied when FinalizeBlock returns.
+message BlockFrame {
+  int64 height = 1;
+  bytes block_hash = 2;
+  google.protobuf.Timestamp time = 3 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false];
+  bytes app_hash = 4;
+  // finalize_response is the marshalled ResponseFinalizeBlock, whole.
+  bytes finalize_response = 5;
+  repeated bytes tx_hashes = 6;
+  // app_version is the version the node binary reports, for example "v0.2.18".
+  string app_version = 7;
+}
+
+// CommitFrame carries the store writes the block committed, in write order.
+message CommitFrame {
+  int64 height = 1;
+  repeated StoreWrite writes = 2;
+}
+
+// StoreWrite is one key written or deleted in one store.
+message StoreWrite {
+  string store = 1;
+  bytes key = 2;
+  bytes value = 3;
+  bool delete = 4;
+}
+
+// GapFrame says no frames are available for the heights from_height to to_height, both included.
+message GapFrame {
+  int64 from_height = 1;
+  int64 to_height = 2;
+  string reason = 3;
+}
+
+// Frame is the unit the stream socket carries.
+message Frame {
+  oneof body {
+    BlockFrame block = 1;
+    CommitFrame commit = 2;
+    GapFrame gap = 3;
+  }
+}
+
+// ResumeRequest is the first and only message a reader sends after connecting.
+message ResumeRequest {
+  // from_height is the first height the reader wants; 0 means the oldest height the ring holds.
+  int64 from_height = 1;
+}

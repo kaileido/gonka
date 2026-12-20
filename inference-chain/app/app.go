@@ -66,6 +66,7 @@ import (
 	ibctransferkeeper "github.com/cosmos/ibc-go/v11/modules/apps/transfer/keeper"
 	ibckeeper "github.com/cosmos/ibc-go/v11/modules/core/keeper"
 
+	"github.com/productscience/inference/stream"
 	collateralmodulekeeper "github.com/productscience/inference/x/collateral/keeper"
 	inferencemodulekeeper "github.com/productscience/inference/x/inference/keeper"
 	inferencegenesis "github.com/productscience/inference/x/inference/module"
@@ -151,6 +152,9 @@ type App struct {
 	// this line is used by starport scaffolding # stargate/app/keeperDeclaration
 
 	sm *module.SimulationManager
+
+	streamRing   *stream.Ring
+	streamServer *stream.Server
 }
 
 func init() {
@@ -280,6 +284,10 @@ func New(
 
 	// register streaming services
 	if err := app.RegisterStreamingServices(appOpts, app.kvStoreKeys()); err != nil {
+		return nil, err
+	}
+
+	if err := app.registerStreamPublisher(logger, appOpts); err != nil {
 		return nil, err
 	}
 
