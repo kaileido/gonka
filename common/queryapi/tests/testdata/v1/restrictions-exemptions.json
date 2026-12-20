@@ -1,0 +1,1 @@
+{"exemptions":[{"exemption_id":"exemption-one","from_address":"gonka1from","to_address":"gonka1to","max_amount":"1000","usage_limit":3,"expiry_block":900000,"justification":"fixed test exemption"}]}
