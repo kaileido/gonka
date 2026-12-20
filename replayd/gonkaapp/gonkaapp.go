@@ -41,10 +41,13 @@ const (
 	coinType = 1200
 )
 
-// Options selects the home directory and chain ID of one app instance.
+// Options selects the home directory, chain ID and storage settings of one app instance; the zero storage settings are goleveldb, fast node on and no IAVL node cache.
 type Options struct {
-	Home    string
-	ChainID string
+	Home                string
+	ChainID             string
+	DBBackend           dbm.BackendType
+	IAVLDisableFastNode bool
+	IAVLCacheSize       int
 }
 
 // App is one in-process gonka app with a changeset listener attached.
@@ -86,7 +89,11 @@ func Open(options Options) (*App, error) {
 	if err := os.MkdirAll(dataDir, layout.DirPerm); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dataDir, err)
 	}
-	db, err := dbm.NewDB(appDBName, dbm.GoLevelDBBackend, dataDir)
+	backend := options.DBBackend
+	if backend == "" {
+		backend = dbm.GoLevelDBBackend
+	}
+	db, err := dbm.NewDB(appDBName, backend, dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("open application db in %s: %w", dataDir, err)
 	}
@@ -96,6 +103,9 @@ func Open(options Options) (*App, error) {
 		flags.FlagChainID:        options.ChainID,
 		server.FlagPruning:       pruningStrategy,
 		server.FlagMempoolMaxTxs: noMempool,
+		// The backend stays out of these options because it would also pick the backend of the snapshot metadata database that a node's snapshots bring.
+		server.FlagDisableIAVLFastNode: options.IAVLDisableFastNode,
+		server.FlagIAVLCacheSize:       options.IAVLCacheSize,
 	}
 	baseOptions := append(server.DefaultBaseappOptions(appOpts), func(base *baseapp.BaseApp) {
 		base.SetStreamingManager(storetypes.StreamingManager{ABCIListeners: []storetypes.ABCIListener{listener}})

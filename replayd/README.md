@@ -58,8 +58,18 @@ A single-validator chain from this checkout is enough to exercise the harness wi
 3. Start the chain without `IS_TEST_NET`, send bank transfers, and copy the `data/snapshots` directory once the chain is past the heights to replay.
 4. Run `replayd` with `--rpc` on the running chain (or `--blockstore` on a copy of its `data/blockstore.db` and `data/state.db`), `--snapshots` on the copy and `--snapshot-height` on one of its snapshots.
 
+## Storage settings
+
+The storage change of `inference-chain/profiles` changes how a node stores state (Pebble, IAVL fast node on, a smaller IAVL cache, see [`inference-chain/profiles/README.md`](../inference-chain/profiles/README.md)) and must change nothing the chain computes. `gonkaapp.Options` takes `DBBackend`, `IAVLDisableFastNode` and `IAVLCacheSize` so that a test can give the two apps different storage; the zero values keep goleveldb, fast node on and no IAVL node cache, which is what every other test and every run of the command uses.
+
+`TestStorageSettingsLeaveTheAppHashAndWritesUnchanged` starts two apps from one genesis, one on goleveldb with fast node off and the SDK default cache, one on Pebble with fast node on and `DefaultIAVLCacheSize`, and runs signed bank sends through both for four blocks. At each height it compares the app hash, the tx results with their gas, the events and the store writes, and it shows that a flipped value byte in one side's writes is reported. Four small blocks never fill an IAVL cache, so the test shows that the backend and the fast node leave state alone and says nothing about eviction at a cache size.
+
+The storage gate itself runs on a node, not in this test, and the change that adds the profiles does not run it. A read node runs the read-node profile for 7 days with an identical app hash and no halt, because CometBFT stops a node whose app hash differs. Over 24 h side by side with a goleveldb node on the same host, `/metrics` and pprof must show RSS under 2.5 GB and GC under 15% of CPU samples, with p50 and p99 query latency not worse. The cache size that passes replaces `DefaultIAVLCacheSize` in `inference-chain/app/node_defaults.go`.
+
+replayd reads a CometBFT blockstore, a state database and the snapshot metadata database of a source node only as goleveldb. A home created with the new defaults is on Pebble, so before the first start of a local chain for the smoke run above set `db_backend` and `app-db-backend` to `"goleveldb"` in its `config.toml` and `app.toml`. Reading Pebble homes is not built.
+
 ## Gates
 
 Run from `replayd/`: `go build ./...`, `go vet ./...`, `gofmt -l .`, `go test -race ./...`, `golangci-lint run ./...`. CI runs the build and tests in `.github/workflows/verify.yml` and the lint in `.github/workflows/replayd_lint.yml`, which also runs on a change under `inference-chain/` because `replayd` links it through `replace`.
 
-The unit tests use a fake key-value app behind `driver.App`, one real `gonkaapp` commit on temporary homes, recorded RPC responses served through an in-memory HTTP transport and a temporary leveldb; none uses a network or a sleep. The injected-byte test is `TestRunDetectsInjectedByte` in `driver/driver_test.go`.
+The unit tests use a fake key-value app behind `driver.App`, real `gonkaapp` commits on temporary homes (also the two-storage-settings test above), recorded RPC responses served through an in-memory HTTP transport and a temporary leveldb; none uses a network or a sleep. The injected-byte test is `TestRunDetectsInjectedByte` in `driver/driver_test.go`.

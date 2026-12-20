@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"time"
+
 	cmtcfg "github.com/cometbft/cometbft/config"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -10,6 +12,19 @@ import (
 
 const (
 	CoinType = 1200
+
+	// The RPC limits below are the CometBFT fork's defaults, written out so that a fork bump cannot change the limits of homes created later; each comment gives the reason to keep the value.
+	// Stays under a 1024 file-descriptor limit with room for p2p connections and databases.
+	rpcMaxOpenConnections = 900
+	// Each API node holds one NewBlock subscription, so 100 clients leave room for tooling.
+	rpcMaxSubscriptionClients = 100
+	// A broadcast_tx body carries one base64 transaction.
+	rpcMaxBodyBytes = 1_000_000
+	// The net/http default.
+	rpcMaxHeaderBytes = 1 << 20
+	// The fork's limiter for expensive calls such as block_results and tx_search; the read-node profile raises it.
+	rpcMaxConcurrentHeavyRequests = 8
+	rpcHeavyRequestTimeout        = 10 * time.Second
 )
 
 func initSDKConfig() {
@@ -33,6 +48,13 @@ func initSDKConfig() {
 // return cmtcfg.DefaultConfig if no custom configuration is required for the application.
 func initCometBFTConfig() *cmtcfg.Config {
 	cfg := cmtcfg.DefaultConfig()
+	cfg.DBBackend = app.DefaultDBBackend
+	cfg.RPC.MaxOpenConnections = rpcMaxOpenConnections
+	cfg.RPC.MaxSubscriptionClients = rpcMaxSubscriptionClients
+	cfg.RPC.MaxBodyBytes = rpcMaxBodyBytes
+	cfg.RPC.MaxHeaderBytes = rpcMaxHeaderBytes
+	cfg.RPC.MaxConcurrentHeavyRequests = rpcMaxConcurrentHeavyRequests
+	cfg.RPC.HeavyRequestTimeout = rpcHeavyRequestTimeout
 
 	// devshardd keeps one WebSocket and five queries on it: NewBlock, the two
 	// escrow filters, and the two warm-key filters. The Comet default of 5
@@ -72,7 +94,10 @@ func initAppConfig() (string, interface{}) {
 	//
 	// In tests, we set the min gas prices to 0.
 	// srvCfg.MinGasPrices = "0stake"
-	// srvCfg.BaseConfig.IAVLDisableFastNode = true // disable fastnode by default
+	srvCfg.AppDBBackend = app.DefaultDBBackend
+	srvCfg.IAVLDisableFastNode = false
+	srvCfg.IAVLCacheSize = app.DefaultIAVLCacheSize
+	srvCfg.QueryGasLimit = app.DefaultQueryGasLimit
 
 	customAppConfig := CustomAppConfig{
 		Config: *srvCfg,
