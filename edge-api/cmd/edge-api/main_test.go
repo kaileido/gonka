@@ -136,3 +136,38 @@ func TestAwaitDrainAnnouncement_ZeroWindowReturnsImmediately(t *testing.T) {
 	assert.Nil(t, sig)
 	assert.Less(t, time.Since(start), time.Second)
 }
+
+// Test flow:
+//  1. Load the config with the commit source unset, then set to each supported value with padding, then to values that are not supported.
+//  2. Expect comet-ws by default, the two supported values kept, and an error that names the variable for any other value, including readd, which has no source yet.
+func TestLoadConfig_CommitSource(t *testing.T) {
+	t.Setenv(envChainGRPCURL, "node:9090")
+
+	cfg, err := loadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "comet-ws", cfg.CommitSource)
+
+	for _, supported := range []string{"comet-ws", "none"} {
+		t.Setenv(envCommitSource, " "+supported+" ")
+		cfg, err = loadConfig()
+		require.NoError(t, err)
+		assert.Equal(t, supported, cfg.CommitSource)
+	}
+
+	for _, unsupported := range []string{"readd", "comet", "NONE"} {
+		t.Setenv(envCommitSource, unsupported)
+		_, err = loadConfig()
+		require.Error(t, err, unsupported)
+		assert.Contains(t, err.Error(), envCommitSource)
+	}
+}
+
+// Test flow:
+//  1. Start the commit events with the source set to none.
+//  2. Expect no channel and no error, so the server keeps reading the chain per request.
+func TestStartCommitEvents_NoneStartsNothing(t *testing.T) {
+	events, err := startCommitEvents(t.Context(), config{CommitSource: commitSourceNone})
+
+	require.NoError(t, err)
+	assert.Nil(t, events)
+}

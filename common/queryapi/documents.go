@@ -1,0 +1,188 @@
+package queryapi
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"sync/atomic"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
+
+	"common/queryapi/docs"
+	"common/queryapi/gen"
+)
+
+// heightDocumentKeep is how long a document built for one height is kept: past the last request of that height, short enough that a stalled commit source does not hold an old height for good.
+const heightDocumentKeep = time.Minute
+
+// sourceSilentLimit is how long the committed height may stay unchanged before the routes read the chain per request again: a stalled source, or a halted chain, must not keep answers at an old height.
+const sourceSilentLimit = time.Minute
+
+// Documents are keyed by the committed height, so at most this many heights of one kind are held.
+const heightDocumentKeys = 4
+
+var (
+	epochLatestRead = sharedReadConfig{
+		fresh:      heightDocumentKeep,
+		usable:     heightDocumentKeep,
+		retry:      time.Second,
+		loadLimit:  10 * time.Second,
+		callerWait: 10 * time.Second,
+		slots:      2,
+		slotWait:   2 * time.Second,
+		maxWaiting: 2,
+		maxKeys:    heightDocumentKeys,
+	}
+	// A number of the current epoch is read once per height.
+	epochNumberAtRead = epochLatestRead
+)
+
+// DocumentHandlers serves the epoch clock, the epoch participants and the participants list from documents built at a committed height and stored as encoded bytes.
+// Until the first commit is known it serves exactly as Handlers does.
+// The documents go through the same sharedRead limits as Handlers: one load per key, a bounded number of loads and keys, a busy answer for a slow node.
+type DocumentHandlers struct {
+	*Handlers
+	chainAt func(height int64) ChainClient
+	now     func() time.Time
+
+	// committed is the highest height a commit source reported, 0 until the first, and committedAt when it was reported, in Unix nanoseconds.
+	committed   atomic.Int64
+	committedAt atomic.Int64
+
+	epochLatest  *sharedRead[*docs.Doc]
+	participants *sharedRead[*docs.Doc]
+	epochs       *epochDocuments
+	epochNumbers *sharedRead[uint64]
+}
+
+var _ gen.ServerInterface = (*DocumentHandlers)(nil)
+
+// NewDocumentHandlers wraps handlers for client; chainAt returns the same node's clients pinned to a height.
+func NewDocumentHandlers(client ChainClient, chainAt func(height int64) ChainClient, now func() time.Time) *DocumentHandlers {
+	d := &DocumentHandlers{
+		Handlers:     NewHandlers(client),
+		chainAt:      chainAt,
+		now:          now,
+		epochLatest:  newSharedRead[*docs.Doc](epochLatestRead),
+		participants: newSharedRead[*docs.Doc](allParticipantsRead),
+		epochs:       newEpochDocuments(now),
+		epochNumbers: newSharedRead[uint64](epochNumberAtRead),
+	}
+	d.participants.lifetime = func(_ *docs.Doc, took time.Duration) (time.Duration, time.Duration, bool) {
+		return participantsLifetime(gen.ParticipantsResponse{}, took)
+	}
+	d.epochLatest.now, d.participants.now, d.epochNumbers.now = now, now, now
+	return d
+}
+
+// MarkDirty records a committed height; a document keyed by height is not served at a newer one, while the participants list and a past epoch's document keep their own longer lifetimes.
+// A resync needs nothing more. It must be called from one goroutine.
+func (d *DocumentHandlers) MarkDirty(event docs.CommitEvent) {
+	if event.Height > d.committed.Load() {
+		d.committedAt.Store(d.now().UnixNano())
+		d.committed.Store(event.Height)
+	}
+}
+
+// committedHeight is the height documents are built at, or 0 when none is known or the source has been silent for sourceSilentLimit.
+func (d *DocumentHandlers) committedHeight() int64 {
+	height := d.committed.Load()
+	if height == 0 || d.now().Sub(time.Unix(0, d.committedAt.Load())) > sourceSilentLimit {
+		return 0
+	}
+	return height
+}
+
+func heightKey(height int64) string { return strconv.FormatInt(height, 10) }
+
+func (d *DocumentHandlers) GetEpoch(ctx echo.Context, epoch string) error {
+	height := d.committedHeight()
+	if height == 0 || epoch != "latest" {
+		return d.Handlers.GetEpoch(ctx, epoch)
+	}
+	doc, err := d.epochLatest.get(ctx.Request().Context(), heightKey(height), func(loadCtx context.Context) (*docs.Doc, error) {
+		response, err := buildEpochResponse(loadCtx, d.chainAt(height))
+		if err != nil {
+			return nil, err
+		}
+		return docs.NewDoc(docs.DocKey{Kind: docs.KindEpochLatest}, height, response.LatestEpoch.Index, docs.Block, true, response, d.now())
+	})
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
+
+func (d *DocumentHandlers) GetParticipants(ctx echo.Context) error {
+	height := d.committedHeight()
+	if height == 0 {
+		return d.Handlers.GetParticipants(ctx)
+	}
+	doc, err := d.participants.get(ctx.Request().Context(), "all", func(loadCtx context.Context) (*docs.Doc, error) {
+		response, err := scanParticipantsFrom(loadCtx, d.chainAt(height))
+		if err != nil {
+			return nil, err
+		}
+		return docs.NewDoc(docs.DocKey{Kind: docs.KindParticipantsAll}, height, 0, docs.Block, true, response, d.now())
+	})
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
+
+func (d *DocumentHandlers) GetEpochParticipants(ctx echo.Context, epochString string) error {
+	height := d.committedHeight()
+	if height == 0 {
+		return d.Handlers.GetEpochParticipants(ctx, epochString)
+	}
+	reqCtx := ctx.Request().Context()
+
+	// A number is parsed, and a bad one refused, before any chain read.
+	var epoch uint64
+	if epochString != "current" {
+		parsed, err := getEpochFromParam(reqCtx, epochString, nil)
+		if err != nil {
+			return err
+		}
+		if parsed == 0 {
+			return echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+		}
+		epoch = parsed
+	}
+
+	// The current number is read at the same height as the data, so an epoch that ends later cannot look past with data read while it was current.
+	current, currentErr := d.currentEpochAt(reqCtx, height)
+	if epochString == "current" {
+		if currentErr != nil {
+			return sharedReadError(ctx, currentErr)
+		}
+		epoch = current
+	}
+	class := epochOther
+	switch {
+	case currentErr != nil:
+	case epoch == current:
+		class = epochCurrent
+	case epoch < current:
+		class = epochPast
+	}
+	doc, err := d.epochs.get(reqCtx, epoch, height, class, d.chainAt(height))
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
+
+// currentEpochAt reads the chain's current epoch number at height, once per height.
+func (d *DocumentHandlers) currentEpochAt(ctx context.Context, height int64) (uint64, error) {
+	return d.epochNumbers.get(ctx, heightKey(height), func(loadCtx context.Context) (uint64, error) {
+		response, err := d.chainAt(height).InferenceQueryClient().GetCurrentEpoch(loadCtx, &inferencetypes.QueryGetCurrentEpochRequest{})
+		if err != nil {
+			return 0, err
+		}
+		return response.Epoch, nil
+	})
+}

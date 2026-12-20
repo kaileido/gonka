@@ -18,9 +18,14 @@ const (
 // validatorSetAtHeight reads every page of the validator set at height.
 // The SDK pages by offset and reports only Total, never NextKey, and rejects a page past the end, so the loop stops on Total or a short page.
 func (h *Handlers) validatorSetAtHeight(ctx context.Context, height int64) ([]*cmtservice.Validator, error) {
+	return validatorSetAt(ctx, h.chain, height)
+}
+
+// validatorSetAt is validatorSetAtHeight over any chain client.
+func validatorSetAt(ctx context.Context, c ChainClient, height int64) ([]*cmtservice.Validator, error) {
 	var validators []*cmtservice.Validator
 	for offset := uint64(0); ; offset += validatorPageSize {
-		resp, err := h.chain.CometServiceClient().GetValidatorSetByHeight(ctx, &cmtservice.GetValidatorSetByHeightRequest{
+		resp, err := c.CometServiceClient().GetValidatorSetByHeight(ctx, &cmtservice.GetValidatorSetByHeightRequest{
 			Height:     height,
 			Pagination: &query.PageRequest{Offset: offset, Limit: validatorPageSize},
 		})

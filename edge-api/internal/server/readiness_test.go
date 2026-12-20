@@ -51,7 +51,7 @@ func TestReadyz_DrainingLatches(t *testing.T) {
 //  2. Serve /readyz through the server.
 //  3. Expect 503 with reason draining.
 func TestBeginDrain_FlipsReadinessOnTheServer(t *testing.T) {
-	srv := New(nil)
+	srv := New(nil, nil)
 	srv.BeginDrain()
 
 	rec := httptest.NewRecorder()
@@ -227,7 +227,7 @@ func TestCheck_ProbeIsBoundedByItsOwnBudget(t *testing.T) {
 //  3. Expect the probe's GetNodeInfo read counted under /readyz, and the probe not cancelled by the request.
 func TestReadyz_ProbeReadsAreCountedUnderTheRoute(t *testing.T) {
 	conn := commonobservability.NewObservedConn(nodeInfoConn{})
-	srv := newServer(chain.NewFromConn(conn), time.Now)
+	srv := newServer(chain.NewFromConn(conn), nil, time.Now)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodGet, "/readyz", nil).WithContext(cancelled)

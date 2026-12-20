@@ -21,6 +21,7 @@ x-edge-api: &edge-api
     # /readyz. A readiness-aware router enables the announce window separately.
     - EDGE_API_DRAIN_ANNOUNCE=${EDGE_API_DRAIN_ANNOUNCE:-0s}
     - EDGE_API_SHUTDOWN_BUDGET=${EDGE_API_SHUTDOWN_BUDGET:-2m}
+    - EDGE_API_COMMIT_SOURCE=${EDGE_API_COMMIT_SOURCE:-comet-ws}
   depends_on:
     - node
   healthcheck:

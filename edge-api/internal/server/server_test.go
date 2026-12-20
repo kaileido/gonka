@@ -45,7 +45,7 @@ func serve(srv *Server, method, path, body string) *httptest.ResponseRecorder {
 //  1. Build the server and read the http.Server it will serve on.
 //  2. Expect all four timeouts to be set to the named values.
 func TestNew_SetsEveryHTTPServerTimeout(t *testing.T) {
-	srv := New(nil)
+	srv := New(nil, nil)
 
 	assert.Equal(t, readHeaderTimeout, srv.Server.ReadHeaderTimeout)
 	assert.Equal(t, readTimeout, srv.Server.ReadTimeout)
@@ -61,7 +61,7 @@ func TestNew_SetsEveryHTTPServerTimeout(t *testing.T) {
 //  1. Post a body one byte over the limit to a POST route, then one at the limit.
 //  2. Expect 413 for the first, which never reaches the handler, and not 413 for the second.
 func TestBodyLimit_RejectsABodyOverTheLimit(t *testing.T) {
-	srv := newServer(nil, time.Now)
+	srv := newServer(nil, nil, time.Now)
 	const limitBytes = 10 << 20
 
 	over := serve(srv, http.MethodPost, "/v1/verify-proof", strings.Repeat("a", limitBytes+1))
@@ -77,7 +77,7 @@ func TestBodyLimit_RejectsABodyOverTheLimit(t *testing.T) {
 //  3. Expect the context deadline to be fake now plus the handler deadline, and not the wall clock.
 func TestHandlerDeadline_IsClockPlusTheHandlerBudget(t *testing.T) {
 	fakeNow := time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC)
-	srv := newServer(nil, func() time.Time { return fakeNow })
+	srv := newServer(nil, nil, func() time.Time { return fakeNow })
 	var deadline time.Time
 	var hasDeadline bool
 	srv.GET("/probe", func(c echo.Context) error {
@@ -105,7 +105,7 @@ func TestHandlerDeadline_ExceedsTheLongestSharedReadCallerWait(t *testing.T) {
 func TestMetrics_CountsRoutesCodesDurationsAndNodeReads(t *testing.T) {
 	clock := newFakeClock(clockInTheFuture)
 	conn := commonobservability.NewObservedConn(nodeInfoConn{})
-	srv := newServer(chain.NewFromConn(conn), clock.now)
+	srv := newServer(chain.NewFromConn(conn), nil, clock.now)
 	srv.GET("/slow", func(c echo.Context) error {
 		clock.advance(2 * time.Second)
 		return c.NoContent(http.StatusNoContent)

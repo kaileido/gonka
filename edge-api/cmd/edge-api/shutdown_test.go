@@ -328,7 +328,7 @@ func TestGracefulShutdownForceRaceHasOneCoherentOutcome(t *testing.T) {
 // the test exercises the same http.Server shutdown path production uses.
 func startTestServer(t *testing.T, slow echo.HandlerFunc) (*server.Server, string) {
 	t.Helper()
-	srv := server.New(nil)
+	srv := server.New(nil, nil)
 	srv.GET("/slow", slow)
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

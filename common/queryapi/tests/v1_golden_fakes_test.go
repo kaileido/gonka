@@ -56,6 +56,22 @@ type goldenBackends struct {
 // goldenHandlers wires fresh Handlers to the given services over one in-process connection.
 func goldenHandlers(t *testing.T, backends goldenBackends) *queryapi.Handlers {
 	t.Helper()
+	return queryapi.NewHandlers(goldenChain(goldenConnection(t, backends)))
+}
+
+// goldenChain is the chain client over one in-process connection.
+func goldenChain(connection grpc.ClientConnInterface) *fakeChain {
+	return &fakeChain{
+		inferenceQC: inferencetypes.NewQueryClient(connection),
+		blsQC:       blstypes.NewQueryClient(connection),
+		restrictQC:  restrictionstypes.NewQueryClient(connection),
+		cometSC:     cmtservice.NewServiceClient(connection),
+	}
+}
+
+// goldenConnection serves the given services on an in-process listener and dials it; the server and the connection close with the test.
+func goldenConnection(t *testing.T, backends goldenBackends) *grpc.ClientConn {
+	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer()
 	if backends.inference != nil {
@@ -79,12 +95,7 @@ func goldenHandlers(t *testing.T, backends goldenBackends) *queryapi.Handlers {
 	)
 	require.NoError(t, err)
 	t.Cleanup(func() { server.Stop(); _ = listener.Close(); _ = connection.Close() })
-	return queryapi.NewHandlers(&fakeChain{
-		inferenceQC: inferencetypes.NewQueryClient(connection),
-		blsQC:       blstypes.NewQueryClient(connection),
-		restrictQC:  restrictionstypes.NewQueryClient(connection),
-		cometSC:     cmtservice.NewServiceClient(connection),
-	})
+	return connection
 }
 
 // goldenInference serves fixed inference-module data; failure, when set, answers every query.

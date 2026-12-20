@@ -10,6 +10,7 @@ import (
 
 	"common/chain"
 	"common/queryapi"
+	"common/queryapi/docs"
 	"common/queryapi/gen"
 	"edge-api/observability"
 )
@@ -42,11 +43,13 @@ const (
 //   - GET /readyz  — readiness for a health-aware balancer
 //   - GET /metrics — Prometheus series, kept off the public proxy
 //   - /v1/... (queryapi: status, participants, models, epochs, BLS, etc.)
-func New(chainClient *chain.Client) *Server {
-	return newServer(chainClient, time.Now)
+//
+// commits delivers the heights the chain commits. With it, the epoch clock, the epoch participants and the participants list are served from documents built at the committed height; nil keeps every route reading the chain per request.
+func New(chainClient *chain.Client, commits <-chan docs.CommitEvent) *Server {
+	return newServer(chainClient, commits, time.Now)
 }
 
-func newServer(chainClient *chain.Client, now func() time.Time) *Server {
+func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now func() time.Time) *Server {
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
@@ -68,9 +71,24 @@ func newServer(chainClient *chain.Client, now func() time.Time) *Server {
 	e.GET("/readyz", ready.handler)
 	e.GET("/metrics", metrics.Handler())
 
-	gen.RegisterHandlers(e, queryapi.NewHandlers(chainClient))
+	var handlers gen.ServerInterface = queryapi.NewHandlers(chainClient)
+	if commits != nil {
+		documents := queryapi.NewDocumentHandlers(chainClient, func(height int64) queryapi.ChainClient {
+			return docs.NewChainAt(chainClient.QueryConn(), height)
+		}, now)
+		go followCommits(commits, documents)
+		handlers = documents
+	}
+	gen.RegisterHandlers(e, handlers)
 
 	return &Server{Echo: e, readiness: ready}
+}
+
+// followCommits tells the documents each committed height until the source closes its channel.
+func followCommits(commits <-chan docs.CommitEvent, documents *queryapi.DocumentHandlers) {
+	for event := range commits {
+		documents.MarkDirty(event)
+	}
 }
 
 // handlerDeadlineMiddleware bounds the request context that handlers pass to chain reads.

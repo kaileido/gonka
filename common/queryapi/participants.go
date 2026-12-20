@@ -82,11 +82,16 @@ func (h *Handlers) GetParticipants(ctx echo.Context) error {
 
 // scanParticipants reads every participant with its balance from the chain.
 func (h *Handlers) scanParticipants(ctx context.Context) (gen.ParticipantsResponse, error) {
+	return scanParticipantsFrom(ctx, h.chain)
+}
+
+// scanParticipantsFrom is scanParticipants over any chain client.
+func scanParticipantsFrom(ctx context.Context, c ChainClient) (gen.ParticipantsResponse, error) {
 	var participants []gen.ParticipantDto
 	var blockHeight int64
 	var nextKey []byte
 
-	qc := h.chain.InferenceQueryClient()
+	qc := c.InferenceQueryClient()
 	for {
 		// Over CometBFT RPC the client does not pass the context to the call,
 		// so the scan checks it itself before each page. Past the deadline it

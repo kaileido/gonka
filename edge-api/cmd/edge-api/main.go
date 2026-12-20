@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"common/chain"
+	"common/queryapi/docs"
 	"edge-api/internal/server"
 	"edge-api/observability"
 )
@@ -26,6 +27,12 @@ const (
 
 	envDrainAnnounce  = "EDGE_API_DRAIN_ANNOUNCE"
 	envShutdownBudget = "EDGE_API_SHUTDOWN_BUDGET"
+	envCommitSource   = "EDGE_API_COMMIT_SOURCE"
+
+	// commitSourceNone keeps every route reading the chain per request.
+	commitSourceNone = "none"
+	// defaultCommitSource follows the node's websocket, which every stock node serves.
+	defaultCommitSource = docs.SourceNameCometWebsocket
 
 	// minDrainAnnounce is the health-check observation contract for a balancer.
 	// The deployment that enables a balancer verifies its concrete check window
@@ -62,6 +69,7 @@ func run() int {
 		"chain_rpc", cfg.ChainRPCURL,
 		"drain_announce", cfg.DrainAnnounce,
 		"shutdown_budget", cfg.ShutdownBudget,
+		"commit_source", cfg.CommitSource,
 	)
 
 	// Init degrades in-process on exporter/resource failure (Ready=false);
@@ -87,7 +95,15 @@ func run() int {
 		return 1
 	}
 
-	srv := server.New(chainClient)
+	sourceCtx, stopSource := context.WithCancel(context.Background())
+	defer stopSource()
+	commits, err := startCommitEvents(sourceCtx, cfg)
+	if err != nil {
+		slog.Error("commit source", "error", err)
+		return 1
+	}
+
+	srv := server.New(chainClient, commits)
 	addr := fmt.Sprintf(":%d", cfg.Port)
 
 	errCh := make(chan error, 1)
@@ -115,6 +131,18 @@ func run() int {
 		return 1
 	}
 	return 0
+}
+
+// startCommitEvents returns the heights the chain commits, or nil when the commit source is none.
+func startCommitEvents(ctx context.Context, cfg config) (<-chan docs.CommitEvent, error) {
+	if cfg.CommitSource == commitSourceNone {
+		return nil, nil
+	}
+	feed, err := docs.NewCometFeed(cfg.ChainRPCURL)
+	if err != nil {
+		return nil, err
+	}
+	return docs.NewHeaderSource(feed, docs.SystemClock{}).Subscribe(ctx, 0)
 }
 
 // drainableServer is the part of the server the shutdown sequence needs.
@@ -246,6 +274,8 @@ type config struct {
 	// ChainRPCDerived records that ChainRPCURL was guessed from the gRPC host
 	// rather than configured, so main can say so once at startup.
 	ChainRPCDerived bool
+	// CommitSource is what tells the server a height was committed: docs.SourceNameCometWebsocket or commitSourceNone.
+	CommitSource string
 }
 
 // loadConfig requires CHAIN_GRPC_URL explicitly: defaulting it to localhost used
@@ -293,6 +323,15 @@ func loadConfig() (config, error) {
 		return config{}, fmt.Errorf("%s must be positive", envShutdownBudget)
 	}
 
+	commitSource := strings.TrimSpace(os.Getenv(envCommitSource))
+	if commitSource == "" {
+		commitSource = defaultCommitSource
+	}
+	if commitSource != docs.SourceNameCometWebsocket && commitSource != commitSourceNone {
+		return config{}, fmt.Errorf("%s=%q is not supported: use %q or %q",
+			envCommitSource, commitSource, docs.SourceNameCometWebsocket, commitSourceNone)
+	}
+
 	return config{
 		Port:            port,
 		ChainGRPCURL:    grpcURL,
@@ -300,6 +339,7 @@ func loadConfig() (config, error) {
 		ChainRPCDerived: derived,
 		DrainAnnounce:   drainAnnounce,
 		ShutdownBudget:  shutdownBudget,
+		CommitSource:    commitSource,
 	}, nil
 }
 
