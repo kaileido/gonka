@@ -285,6 +285,66 @@ jobs:
           path: versioned/junit-report.xml
           reporter: java-junit
 
+  build-and-test-replayd:
+    runs-on: ubuntu-latest
+    name: Build and Test Replayd
+    permissions:
+      contents: read
+      checks: write
+    defaults:
+      run:
+        working-directory: ./replayd
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: replayd/go.mod
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-replayd-${{ hashFiles('replayd/go.sum', 'inference-chain/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-replayd-
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Build
+        run: go build ./...
+
+      - name: Run Tests with race detector (fork PRs)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
+        run: go test -race ./... -v
+
+      - name: Install go-junit-report
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        run: go install github.com/jstemmer/go-junit-report/v2@v2.1.0
+
+      - name: Run Tests with race detector and Generate JUnit Report
+        if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+        run: go test -race ./... -v 2>&1 | go-junit-report -set-exit-code > junit-report.xml
+
+      - name: Publish Test Results
+        uses: actions/upload-artifact@v4
+        if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+        with:
+          name: replayd-junit-report
+          path: replayd/junit-report.xml
+
+      - name: Report Test Results in GitHub
+        if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork)
+        uses: dorny/test-reporter@v1
+        with:
+          name: Replayd Tests
+          path: replayd/junit-report.xml
+          reporter: java-junit
+
   test-versiond-router-config:
     runs-on: ubuntu-latest
     name: Test versiond-router HAProxy configuration
