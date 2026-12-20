@@ -117,7 +117,9 @@ func TestGetModels_ReturnsEmptyListWhenNoSubgroupModels(t *testing.T) {
 	assert.Empty(t, data)
 }
 
-type errCurrentEpochServer struct{ inferencetypes.UnimplementedQueryServer }
+type errCurrentEpochServer struct {
+	inferencetypes.UnimplementedQueryServer
+}
 
 func (s *errCurrentEpochServer) CurrentEpochGroupData(_ context.Context, _ *inferencetypes.QueryCurrentEpochGroupDataRequest) (*inferencetypes.QueryCurrentEpochGroupDataResponse, error) {
 	return nil, status.Error(codes.Unavailable, "chain unavailable")
@@ -164,7 +166,9 @@ func TestGetGovernanceModels_Returns200WithAllModels(t *testing.T) {
 	assert.Contains(t, body, `"models"`)
 }
 
-type errModelsAllServer struct{ inferencetypes.UnimplementedQueryServer }
+type errModelsAllServer struct {
+	inferencetypes.UnimplementedQueryServer
+}
 
 func (s *errModelsAllServer) ModelsAll(_ context.Context, _ *inferencetypes.QueryModelsAllRequest) (*inferencetypes.QueryModelsAllResponse, error) {
 	return nil, status.Error(codes.Unavailable, "chain unavailable")
@@ -271,118 +275,6 @@ func TestGetPricing_ReturnsErrorOnChainFailure(t *testing.T) {
 	s := handlersWithInference(t, &errCurrentEpochServer{})
 	ctx, rec := echoContext(t, http.MethodGet, "/v1/pricing")
 	err := s.GetPricing(ctx)
-	require.Error(t, err)
-	_ = rec
-}
-
-// ---------------------------------------------------------------------------
-// GetGovernancePricing
-// ---------------------------------------------------------------------------
-
-type stubGovernancePricingServer struct {
-	inferencetypes.UnimplementedQueryServer
-	epochGroupData  inferencetypes.EpochGroupData
-	models          []inferencetypes.Model
-	perTokenPrices  []inferencetypes.ModelPrice
-}
-
-func (s *stubGovernancePricingServer) CurrentEpochGroupData(_ context.Context, _ *inferencetypes.QueryCurrentEpochGroupDataRequest) (*inferencetypes.QueryCurrentEpochGroupDataResponse, error) {
-	return &inferencetypes.QueryCurrentEpochGroupDataResponse{
-		EpochGroupData: s.epochGroupData,
-	}, nil
-}
-
-func (s *stubGovernancePricingServer) ModelsAll(_ context.Context, _ *inferencetypes.QueryModelsAllRequest) (*inferencetypes.QueryModelsAllResponse, error) {
-	return &inferencetypes.QueryModelsAllResponse{Model: s.models}, nil
-}
-
-func (s *stubGovernancePricingServer) GetAllModelPerTokenPrices(_ context.Context, _ *inferencetypes.QueryGetAllModelPerTokenPricesRequest) (*inferencetypes.QueryGetAllModelPerTokenPricesResponse, error) {
-	return &inferencetypes.QueryGetAllModelPerTokenPricesResponse{
-		ModelPrices: s.perTokenPrices,
-	}, nil
-}
-
-func TestGetGovernancePricing_Returns200WithLegacyPricing(t *testing.T) {
-	srv := &stubGovernancePricingServer{
-		epochGroupData: inferencetypes.EpochGroupData{UnitOfComputePrice: 4},
-		models: []inferencetypes.Model{
-			makeModel("gov-model", 10),
-		},
-		// No per-token prices → dynamic pricing disabled.
-	}
-
-	s := handlersWithInference(t, srv)
-	ctx, rec := echoContext(t, http.MethodGet, "/v1/governance/pricing")
-	require.NoError(t, s.GetGovernancePricing(ctx))
-	assert.Equal(t, http.StatusOK, rec.Code)
-
-	var resp map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-
-	assert.Equal(t, float64(4), resp["unit_of_compute_price"])
-	assert.Equal(t, false, resp["dynamic_pricing_enabled"])
-
-	modelsAny := resp["models"].([]any)
-	require.Len(t, modelsAny, 1)
-	m := modelsAny[0].(map[string]any)
-	assert.Equal(t, "gov-model", m["id"])
-	// price_per_token = 10 * 4 = 40
-	assert.Equal(t, float64(40), m["price_per_token"])
-}
-
-func TestGetGovernancePricing_UsesDynamicPriceWhenAvailable(t *testing.T) {
-	srv := &stubGovernancePricingServer{
-		epochGroupData: inferencetypes.EpochGroupData{UnitOfComputePrice: 4},
-		models: []inferencetypes.Model{
-			makeModel("dyn-model", 10),
-		},
-		// Dynamic price overrides legacy for dyn-model.
-		perTokenPrices: []inferencetypes.ModelPrice{
-			{ModelId: "dyn-model", Price: 99},
-		},
-	}
-
-	s := handlersWithInference(t, srv)
-	ctx, rec := echoContext(t, http.MethodGet, "/v1/governance/pricing")
-	require.NoError(t, s.GetGovernancePricing(ctx))
-	assert.Equal(t, http.StatusOK, rec.Code)
-
-	var resp map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-
-	assert.Equal(t, true, resp["dynamic_pricing_enabled"])
-
-	modelsAny := resp["models"].([]any)
-	require.Len(t, modelsAny, 1)
-	m := modelsAny[0].(map[string]any)
-	// Dynamic price should override legacy price.
-	assert.Equal(t, float64(99), m["price_per_token"])
-}
-
-func TestGetGovernancePricing_ReturnsErrorOnCurrentEpochFailure(t *testing.T) {
-	s := handlersWithInference(t, &errCurrentEpochServer{})
-	ctx, rec := echoContext(t, http.MethodGet, "/v1/governance/pricing")
-	err := s.GetGovernancePricing(ctx)
-	require.Error(t, err)
-	_ = rec
-}
-
-type errModelsAllWithEpochServer struct {
-	inferencetypes.UnimplementedQueryServer
-}
-
-func (s *errModelsAllWithEpochServer) CurrentEpochGroupData(_ context.Context, _ *inferencetypes.QueryCurrentEpochGroupDataRequest) (*inferencetypes.QueryCurrentEpochGroupDataResponse, error) {
-	return &inferencetypes.QueryCurrentEpochGroupDataResponse{}, nil
-}
-
-func (s *errModelsAllWithEpochServer) ModelsAll(_ context.Context, _ *inferencetypes.QueryModelsAllRequest) (*inferencetypes.QueryModelsAllResponse, error) {
-	return nil, status.Error(codes.Unavailable, "chain unavailable")
-}
-
-func TestGetGovernancePricing_ReturnsErrorOnModelsAllFailure(t *testing.T) {
-	s := handlersWithInference(t, &errModelsAllWithEpochServer{})
-	ctx, rec := echoContext(t, http.MethodGet, "/v1/governance/pricing")
-	err := s.GetGovernancePricing(ctx)
 	require.Error(t, err)
 	_ = rec
 }

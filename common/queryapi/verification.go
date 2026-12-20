@@ -12,7 +12,6 @@ import (
 	"github.com/cometbft/cometbft/crypto/ed25519"
 	cryptotypes "github.com/cometbft/cometbft/proto/tendermint/crypto"
 	comettypes "github.com/cometbft/cometbft/types"
-	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	cosmosed25519 "github.com/cosmos/cosmos-sdk/crypto/keys/ed25519"
 	proto "github.com/cosmos/gogoproto/proto"
 	"github.com/labstack/echo/v4"
@@ -84,15 +83,32 @@ func (h *Handlers) PostVerifyBlock(ctx echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, errors.Wrap(err, "invalid Block"))
 	}
 	// block := &blockVerificationRequest.Block
+	if block.LastCommit == nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "block has no last_commit")
+	}
+	if len(req.Validators) > maxValidatorSetSize {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("too many validators: %d, maximum %d", len(req.Validators), maxValidatorSetSize))
+	}
 	valSet := make([]*comettypes.Validator, len(req.Validators))
+	seenKeys := make(map[string]struct{}, len(req.Validators))
 	for i, validator := range req.Validators {
 		pubKeyBytes, err := base64.StdEncoding.DecodeString(validator.PubKey)
 		if err != nil {
 			logging.Error("Error decoding public key", types.Participants, "error", err)
 			return echo.NewHTTPError(http.StatusBadRequest, errors.Wrap(err, "Error decoding public key"))
 		}
-
-		pubKey := ed25519.PubKey(pubKeyBytes)
+		pubKey, err := ed25519PubKey(pubKeyBytes)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		}
+		// NewValidatorSet panics on a duplicate key and on a voting power that is not positive.
+		if validator.VotingPower <= 0 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("validator %d: voting power must be positive, got %d", i, validator.VotingPower))
+		}
+		if _, duplicate := seenKeys[string(pubKeyBytes)]; duplicate {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("validator %d: duplicate public key", i))
+		}
+		seenKeys[string(pubKeyBytes)] = struct{}{}
 		valSet[i] = comettypes.NewValidator(pubKey, validator.VotingPower)
 	}
 
@@ -101,14 +117,14 @@ func (h *Handlers) PostVerifyBlock(ctx echo.Context) error {
 		logging.Error("Debug block verification failed!", types.Participants, "error", err)
 		return grpcErrorToHTTP(err)
 	}
-	logging.Info("Ground truth validators", types.Participants, "height", block.Height, "valSet", groundTruth)
+	logging.Debug("Ground truth validators", types.Participants, "height", block.Height, "count", len(groundTruth))
 
 	if err := utils.VerifyCommit(block.Header.ChainID, block.LastCommit, block.Header.Height, groundTruth); err != nil {
 		logging.Error("Block signature verification failed (ground truth)", types.Participants, "error", err)
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("ground truth block verification failed: %v", err))
 	}
 
-	logging.Info("Received validators", types.Participants, "height", block.Height, "valSet", valSet)
+	logging.Debug("Received validators", types.Participants, "height", block.Height, "count", len(valSet))
 
 	if err := utils.VerifyCommit(block.Header.ChainID, block.LastCommit, block.Header.Height, valSet); err != nil {
 		logging.Error("Block signature verification failed", types.Participants, "error", err)
@@ -119,20 +135,29 @@ func (h *Handlers) PostVerifyBlock(ctx echo.Context) error {
 
 // validatorsAtHeight fetches the validator set at the given height via gRPC.
 func (h *Handlers) validatorsAtHeight(ctx echo.Context, height int64) ([]*comettypes.Validator, error) {
-	resp, err := h.chain.CometServiceClient().GetValidatorSetByHeight(
-		ctx.Request().Context(),
-		&cmtservice.GetValidatorSetByHeightRequest{Height: height},
-	)
+	chainValidators, err := h.validatorSetAtHeight(ctx.Request().Context(), height)
 	if err != nil {
 		return nil, err
 	}
-	validators := make([]*comettypes.Validator, 0, len(resp.Validators))
-	for _, v := range resp.Validators {
+	validators := make([]*comettypes.Validator, 0, len(chainValidators))
+	for _, v := range chainValidators {
 		var sdkPubKey cosmosed25519.PubKey
 		if err := proto.Unmarshal(v.PubKey.Value, &sdkPubKey); err != nil {
 			return nil, fmt.Errorf("invalid validator pubkey: %w", err)
 		}
-		validators = append(validators, comettypes.NewValidator(ed25519.PubKey(sdkPubKey.Key), v.VotingPower))
+		pubKey, err := ed25519PubKey(sdkPubKey.Key)
+		if err != nil {
+			return nil, err
+		}
+		validators = append(validators, comettypes.NewValidator(pubKey, v.VotingPower))
 	}
 	return validators, nil
+}
+
+// ed25519PubKey rejects a wrong-length key, which NewValidator would turn into a panic.
+func ed25519PubKey(key []byte) (ed25519.PubKey, error) {
+	if len(key) != ed25519.PubKeySize {
+		return nil, fmt.Errorf("invalid public key length %d, want %d", len(key), ed25519.PubKeySize)
+	}
+	return ed25519.PubKey(key), nil
 }

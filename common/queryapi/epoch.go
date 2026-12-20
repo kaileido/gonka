@@ -73,7 +73,7 @@ func (h *Handlers) GetEpoch(ctx echo.Context, epoch string) error {
 // Ported from decentralized-api/internal/server/public/get_participants_handler.go:102
 // Changes:
 //   - Chain query uses CometServiceClient.ABCIQuery (gRPC) instead of the old Tendermint RPC helper.
-//   - Participant addresses are returned as bech32 consensus addresses instead of hex-uppercase.
+//   - Participant addresses are upper-case hex like dapi's, not bech32 (utils.ValidatorKeyToHexAddress).
 //   - The answer is shared between callers: for one block while the epoch can
 //     still change, for an hour once it is past; see sharedRead.
 func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) error {
@@ -347,9 +347,7 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	}
 
 	// Validators at the creation height.
-	valsResp, err := h.chain.CometServiceClient().GetValidatorSetByHeight(ctx, &cmtservice.GetValidatorSetByHeightRequest{
-		Height: activeParticipants.CreatedAtBlockHeight,
-	})
+	chainValidators, err := h.validatorSetAtHeight(ctx, activeParticipants.CreatedAtBlockHeight)
 	if err != nil {
 		logging.Error("Failed to get validators", inferencetypes.Participants, "error", err)
 		return nil, false, err
@@ -370,7 +368,7 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	// ProtoMarshalJSON would stringify key int64 fields.
 	activeParticipantsJSON := activeParticipants
 
-	validators, err := validatorsToRawJSON(valsResp.Validators)
+	validators, err := validatorsToRawJSON(chainValidators)
 	if err != nil {
 		logging.Error("Failed to encode validators", inferencetypes.Participants, "error", err)
 		return nil, false, err

@@ -213,6 +213,7 @@ Metrics are exposed through Prometheus scrape endpoints.
 | --- | --- | --- |
 | `prometheus` | `prometheus:9090` | Prometheus self metrics. |
 | `decentralized-api` | `api:9100/metrics` | API metrics and in-process devshard metrics. |
+| `edge-api` | DNS SD of `edge-api`, `edge-api2`, `edge-api3` on port `18080`, path `/metrics` | Edge API request, duration and node-read metrics, one target per running instance. |
 | `devshardd` | HTTP SD from `api:9100/sd/devshardd` | Standalone devshardd versions behind versiond. |
 | `gonka-node` | `node:26660` | CometBFT metrics. |
 | `gonka-node-sdk` | `node:1317/metrics?format=prometheus` | Cosmos SDK metrics when exposed by the node. |
@@ -241,6 +242,20 @@ Prometheus metric families:
 | `decentralized_api_inference_total_tokens` | histogram | `operation`, `model` | Prompt + completion token counts. |
 
 Only `operation` and `model` are exposed as Prometheus labels to keep series cardinality bounded. High-cardinality values such as inference ID, request URL, executor address, validator address, and trace ID are span attributes or log fields instead.
+
+### Edge API Metrics
+
+Edge API serves `GET /metrics` on its own listener (`EDGE_API_PORT`, 18080 in `deploy/join/docker-compose.yml`). The series are in a private registry, so they never appear in the API's `/metrics` even though the API mounts the same query handlers. The route is not in the proxy's public route list, so it is reachable only inside the compose network.
+
+| Metric | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `edgeapi_http_requests_total` | counter | `route`, `code` | Requests by route pattern and final HTTP status, including panics turned into 500 and returned errors. |
+| `edgeapi_http_duration_seconds` | histogram | `route` | Request duration by route pattern. The top bucket is the handler deadline. |
+| `edgeapi_node_reads_total` | counter | `route`, `method` | Reads sent to the chain node by route pattern and gRPC method, one per attempt. A read that a shared load started for an earlier request is credited to the route that started it. `/readyz` counts its own probe reads. |
+
+`route` is the registered route pattern, for example `/v1/epochs/:epoch/participants`; a path no route claimed is `unmatched`, so a raw URL never becomes a label value.
+
+The version that `GET /v1/versions` reports comes from the `cosmos-sdk/version` linker variables (`Name`, `AppName`, `Version`, `Commit`). `edge-api/Makefile` builds them into the `ldflags` variable and passes it to the image build as the Docker build argument `LDFLAGS`; a plain `docker build` without it leaves the version empty.
 
 ### Devshard Metrics
 

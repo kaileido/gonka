@@ -34,11 +34,12 @@ RUN --mount=type=cache,id=edge-api-go-build,target=/root/.cache/go-build \
 
 COPY edge-api/. .
 
+ARG LDFLAGS
 RUN --mount=type=cache,id=edge-api-go-build,target=/root/.cache/go-build \
     --mount=type=cache,id=edge-api-go-mod,target=/go/pkg/mod \
     if [ "$BLST_PORTABLE" = "1" ]; then export CGO_CFLAGS="$CGO_CFLAGS -D__BLST_PORTABLE__"; fi; \
     CGO_ENABLED=1 CC=gcc \
-    go build -mod=readonly -tags muslc \
+    go build -mod=readonly -tags muslc -ldflags "$LDFLAGS" \
     -o ./build/edge-api ./cmd/edge-api
 
 ################################################################################

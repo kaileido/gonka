@@ -29,7 +29,7 @@ var allParticipantsRead = sharedReadConfig{
 	usable:     2 * participantsKeepMax,
 	retry:      5 * time.Second,
 	loadLimit:  2 * time.Minute,
-	callerWait: 20 * time.Second,
+	callerWait: MaxCallerWait,
 	slots:      1,
 	slotWait:   2 * time.Second,
 	maxWaiting: 1,

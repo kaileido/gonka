@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -19,25 +21,69 @@ type Server struct {
 	readiness *readiness
 }
 
+const (
+	// maxRequestBody is 10 MiB in bytes; Echo reads a bare number as bytes.
+	maxRequestBody = "10485760"
+	// handlerDeadline must exceed queryapi.MaxCallerWait, so a busy read answers 503 before the deadline can turn it into a 500.
+	handlerDeadline = 30 * time.Second
+	// readHeaderTimeout drops a client that is slow to send headers; a normal request sends them at once.
+	readHeaderTimeout = 5 * time.Second
+	// readTimeout covers reading the whole request, headers and body.
+	readTimeout = 30 * time.Second
+	// writeTimeout closes a connection whose response is not written this long after the request headers were read.
+	// It is twice handlerDeadline, so a handler that ends at its deadline still has time to send.
+	writeTimeout = 2 * handlerDeadline
+	// idleTimeout closes a keep-alive connection that has had no request for this long.
+	idleTimeout = 120 * time.Second
+)
+
 // New creates the Echo instance with Tier A read-only routes mounted:
 //   - GET /healthz — liveness, 200 while the process is up
 //   - GET /readyz  — readiness for a health-aware balancer
+//   - GET /metrics — Prometheus series, kept off the public proxy
 //   - /v1/... (queryapi: status, participants, models, epochs, BLS, etc.)
 func New(chainClient *chain.Client) *Server {
+	return newServer(chainClient, time.Now)
+}
+
+func newServer(chainClient *chain.Client, now func() time.Time) *Server {
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
+	e.Server.ReadHeaderTimeout = readHeaderTimeout
+	e.Server.ReadTimeout = readTimeout
+	e.Server.WriteTimeout = writeTimeout
+	e.Server.IdleTimeout = idleTimeout
+
+	metrics := observability.NewMetrics(now, handlerDeadline)
+	e.Use(metrics.Middleware())
 	e.Use(middleware.Recover())
 	e.Use(observability.EchoMiddleware())
+	e.Use(middleware.BodyLimit(maxRequestBody))
+	e.Use(handlerDeadlineMiddleware(now))
 
-	ready := newReadiness(chainClient)
+	ready := newReadiness(chainClient, now)
 
 	e.GET("/healthz", func(c echo.Context) error { return c.String(http.StatusOK, "ok") })
 	e.GET("/readyz", ready.handler)
+	e.GET("/metrics", metrics.Handler())
 
 	gen.RegisterHandlers(e, queryapi.NewHandlers(chainClient))
 
 	return &Server{Echo: e, readiness: ready}
+}
+
+// handlerDeadlineMiddleware bounds the request context that handlers pass to chain reads.
+func handlerDeadlineMiddleware(now func() time.Time) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			req := c.Request()
+			ctx, cancel := context.WithDeadline(req.Context(), now().Add(handlerDeadline))
+			defer cancel()
+			c.SetRequest(req.WithContext(ctx))
+			return next(c)
+		}
+	}
 }
 
 // BeginDrain makes /readyz answer 503 while the server keeps accepting and

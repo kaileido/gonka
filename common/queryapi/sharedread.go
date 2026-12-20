@@ -22,6 +22,10 @@ import (
 // callerWait for a load that is still running.
 var errChainReadBusy = errors.New("chain queries busy")
 
+// MaxCallerWait is the longest any shared read keeps a caller waiting before it answers busy.
+// A server's request deadline must be longer, or a busy read turns into a deadline error.
+const MaxCallerWait = 20 * time.Second
+
 // sharedReadConfig sets how one sharedRead behaves.
 type sharedReadConfig struct {
 	// fresh: an answer younger than this is returned as it is.

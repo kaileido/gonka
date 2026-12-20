@@ -1,14 +1,12 @@
 package queryapi
 
 import (
-	"context"
 	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
-	"common/chain"
 	"common/queryapi/gen"
 )
 
@@ -140,98 +138,4 @@ func (h *Handlers) GetPricing(ctx echo.Context) error {
 		UnitOfComputePrice: uint64(unitOfComputePrice),
 		Models:             models,
 	})
-}
-
-// Ported from decentralized-api/internal/server/public/get_pricing_handler.go:56
-// Change: Utilization per model is not populated — original derived it from a stats-storage
-// service (statsStorage.GetModelStatsByTime) that is not available in this package.
-// Capacity is populated via GetAllModelCapacities when dynamic pricing is enabled.
-func (h *Handlers) GetGovernancePricing(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
-
-	// Get the unit of compute price from the latest epoch data, as this is always the most current price.
-	response, err := qc.CurrentEpochGroupData(reqCtx, &inferencetypes.QueryCurrentEpochGroupDataRequest{})
-	if err != nil {
-		// In case of an error (e.g., first epoch), we might not have a price yet.
-		return grpcErrorToHTTP(err)
-	}
-	unitOfComputePrice := response.EpochGroupData.UnitOfComputePrice
-
-	// Get all governance models to calculate their pricing.
-	modelsResponse, err := qc.ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
-	if err != nil {
-		return grpcErrorToHTTP(err)
-	}
-
-	// Check if dynamic pricing is enabled by querying per-token prices from the chain.
-	dynamicPricingEnabled, dynamicPrices := getChainDynamicPrices(reqCtx, qc)
-
-	// Load per-model capacities when dynamic pricing is enabled.
-	var capacities map[string]int
-	if dynamicPricingEnabled {
-		capacities = getChainModelCapacities(reqCtx, qc)
-	}
-
-	models := make([]gen.ModelPriceDto, len(modelsResponse.Model))
-	for i, m := range modelsResponse.Model {
-		// Legacy price calculation.
-		legacyPricePerToken := m.UnitsOfComputePerToken * uint64(unitOfComputePrice)
-
-		modelDto := gen.ModelPriceDto{
-			Id:                     m.Id,
-			UnitsOfComputePerToken: m.UnitsOfComputePerToken,
-			PricePerToken:          legacyPricePerToken,
-		}
-
-		// Override with dynamic price and attach capacity if available.
-		// TODO: Note: Utilization is not populated — it required a stats-storage dependency
-		// (statsStorage.GetModelStatsByTime) that is not available in this package.
-		if dynamicPricingEnabled {
-			if dynamicPrice, exists := dynamicPrices[m.Id]; exists {
-				modelDto.PricePerToken = dynamicPrice
-			}
-			if capacity, exists := capacities[m.Id]; exists {
-				modelDto.Capacity = &capacity
-			}
-		}
-
-		models[i] = modelDto
-	}
-
-	return ctx.JSON(http.StatusOK, gen.PricingDto{
-		UnitOfComputePrice:    uint64(unitOfComputePrice),
-		Models:                models,
-		DynamicPricingEnabled: dynamicPricingEnabled,
-	})
-}
-
-// getChainDynamicPrices queries per-token model prices from the chain KV store.
-// Returns (enabled=true, prices) when the chain has dynamic prices configured,
-// or (enabled=false, nil) if no dynamic prices exist or the query fails.
-func getChainDynamicPrices(ctx context.Context, qc chain.InferenceClient) (bool, map[string]uint64) {
-	pricesResponse, err := qc.GetAllModelPerTokenPrices(ctx, &inferencetypes.QueryGetAllModelPerTokenPricesRequest{})
-	if err != nil || len(pricesResponse.ModelPrices) == 0 {
-		return false, nil
-	}
-
-	modelPrices := make(map[string]uint64, len(pricesResponse.ModelPrices))
-	for _, mp := range pricesResponse.ModelPrices {
-		modelPrices[mp.ModelId] = mp.Price
-	}
-	return true, modelPrices
-}
-
-// getChainModelCapacities queries per-model capacity values from the chain.
-// Returns an empty map if the query fails or returns no data.
-func getChainModelCapacities(ctx context.Context, qc chain.InferenceClient) map[string]int {
-	resp, err := qc.GetAllModelCapacities(ctx, &inferencetypes.QueryGetAllModelCapacitiesRequest{})
-	if err != nil || len(resp.ModelCapacities) == 0 {
-		return map[string]int{}
-	}
-	result := make(map[string]int, len(resp.ModelCapacities))
-	for _, mc := range resp.ModelCapacities {
-		result[mc.ModelId] = int(mc.Capacity)
-	}
-	return result
 }
