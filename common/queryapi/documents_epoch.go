@@ -59,10 +59,22 @@ type epochPool struct {
 
 func newEpochDocuments(now func() time.Time) *epochDocuments {
 	return &epochDocuments{
-		current: newEpochPool(now, currentEpochDocumentsRead, currentEpochCoresRead),
+		current: newCurrentEpochPool(now),
 		others:  newEpochPool(now, otherEpochDocumentsRead, otherEpochCoresRead),
 		now:     now,
 	}
+}
+
+// newCurrentEpochPool keeps a complete core only for the config's one block: an upgrade can rewrite the current epoch's stored participants, so an hour is too long.
+func newCurrentEpochPool(now func() time.Time) *epochPool {
+	pool := newEpochPool(now, currentEpochDocumentsRead, currentEpochCoresRead)
+	pool.cores.lifetime = func(core *epochCore, _ time.Duration) (time.Duration, time.Duration, bool) {
+		if core.complete() {
+			return 0, 0, false
+		}
+		return incompleteEpochKeep, incompleteEpochKeep, true
+	}
+	return pool
 }
 
 func newEpochPool(now func() time.Time, documentsRead, coresRead sharedReadConfig) *epochPool {

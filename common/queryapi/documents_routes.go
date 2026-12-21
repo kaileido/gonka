@@ -194,7 +194,7 @@ func (d *DocumentHandlers) GetRestrictionsExemptions(ctx echo.Context) error {
 
 func (d *DocumentHandlers) GetBridgeAddresses(ctx echo.Context, params gen.GetBridgeAddressesParams) error {
 	height := d.committedHeight()
-	if height == 0 {
+	if height == 0 || !bridgeChainPattern.MatchString(params.Chain) {
 		return d.Handlers.GetBridgeAddresses(ctx, params)
 	}
 	return serveDocument(ctx, height, d.bridgeAddressesDocument(params.Chain))
