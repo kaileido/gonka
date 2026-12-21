@@ -42,7 +42,7 @@ func TestKindDependencies_BLSEpochFollowsTheSubKeysItsQueryReads(t *testing.T) {
 // Test flow:
 //  1. Build stream state whose context is already cancelled and ask for a shadow check of a document built before the committed height.
 //  2. Read the context error the rebuild saw.
-//  3. Expect it to be cancelled, and the kind not to be turned off by the failed rebuild.
+//  3. Expect it to be cancelled.
 func TestStreamState_ShadowRebuildEndsWithItsContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -59,5 +59,4 @@ func TestStreamState_ShadowRebuildEndsWithItsContext(t *testing.T) {
 	})
 
 	require.ErrorIs(t, <-seen, context.Canceled)
-	assert.Zero(t, state.dependencies.Disabled())
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	cmtjson "github.com/cometbft/cometbft/libs/json"
@@ -31,6 +32,15 @@ type CometFeed struct {
 	rpcURL string
 	poller *rpchttp.HTTP
 	socket *jsonrpcclient.WSClient
+
+	mu         sync.Mutex
+	subscriber *headerSubscription
+}
+
+// headerSubscription is the channel one SubscribeHeaders call returned and the context that ends it.
+type headerSubscription struct {
+	ctx     context.Context
+	headers chan Header
 }
 
 var _ HeaderFeed = (*CometFeed)(nil)
@@ -49,34 +59,58 @@ func (f *CometFeed) SubscribeHeaders(ctx context.Context) (<-chan Header, error)
 	if err != nil {
 		return nil, err
 	}
+	subscription := &headerSubscription{ctx: ctx, headers: make(chan Header, headerBuffer)}
+	f.mu.Lock()
+	f.closeSubscriberLocked()
+	f.subscriber = subscription
+	f.mu.Unlock()
 	if err := subscribeHeaders(ctx, socket); err != nil {
+		f.endSubscription(subscription)
 		return nil, err
 	}
-
-	headers := make(chan Header, headerBuffer)
 	go func() {
-		defer close(headers)
-		for {
+		<-ctx.Done()
+		f.endSubscription(subscription)
+	}()
+	return subscription.headers, nil
+}
+
+// relay reads the socket until the library closes it, so the library's reader never blocks on a header nobody wants.
+// A header that arrives while no subscription is open is dropped.
+func (f *CometFeed) relay(socket *jsonrpcclient.WSClient) {
+	for response := range socket.ResponsesCh {
+		header, ok := decodeHeader(response.Result, response.Error == nil)
+		if !ok {
+			continue
+		}
+		f.mu.Lock()
+		if subscription := f.subscriber; subscription != nil {
 			select {
-			case <-ctx.Done():
-				return
-			case response, open := <-socket.ResponsesCh:
-				if !open {
-					return
-				}
-				header, ok := decodeHeader(response.Result, response.Error == nil)
-				if !ok {
-					continue
-				}
-				select {
-				case headers <- header:
-				case <-ctx.Done():
-					return
-				}
+			case subscription.headers <- header:
+			case <-subscription.ctx.Done():
 			}
 		}
-	}()
-	return headers, nil
+		f.mu.Unlock()
+	}
+	f.mu.Lock()
+	f.closeSubscriberLocked()
+	f.mu.Unlock()
+}
+
+// endSubscription closes the channel of subscription unless a newer call already replaced it.
+func (f *CometFeed) endSubscription(subscription *headerSubscription) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.subscriber == subscription {
+		f.closeSubscriberLocked()
+	}
+}
+
+func (f *CometFeed) closeSubscriberLocked() {
+	if f.subscriber != nil {
+		close(f.subscriber.headers)
+		f.subscriber = nil
+	}
 }
 
 // openSocket returns the websocket, dialling a new one only when none exists or the library gave up on the old one.
@@ -105,6 +139,7 @@ func (f *CometFeed) openSocket() (*jsonrpcclient.WSClient, error) {
 		return nil, fmt.Errorf("start comet websocket: %w", err)
 	}
 	f.socket = socket
+	go f.relay(socket)
 	return socket, nil
 }
 

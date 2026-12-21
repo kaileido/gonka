@@ -144,7 +144,8 @@ func (v *V2Handlers) getParticipants(ctx echo.Context) error {
 	if err != nil {
 		return err
 	}
-	epoch, err := v.envelopeEpoch(ctx.Request().Context(), doc, height)
+	// The list outlives a block, so its epoch is read at its own height, as its data was.
+	epoch, err := v.documents.currentEpochAt(ctx.Request().Context(), doc.Height)
 	if err != nil {
 		return v.readError(err)
 	}

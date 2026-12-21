@@ -13,10 +13,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// storeBlockPast moves the injected clock beyond the time one block keeps an answer; storeUnboundedChain is a bridge chain name the document store must not keep a document for.
 const (
-	// storeBlockPast moves the injected clock beyond the time one block keeps an answer.
-	storeBlockPast = 7 * time.Second
-	// storeUnboundedChain is a bridge chain name that the document store must not keep a document for.
+	storeBlockPast      = 7 * time.Second
 	storeUnboundedChain = "Not_A_Chain_Name"
 	modelsURL           = "/v1/models"
 )
