@@ -7,13 +7,11 @@ import (
 	"github.com/productscience/inference/stream/streamv1"
 )
 
-const (
-	// ResumeFromOldest asks for the oldest height the ring holds.
-	ResumeFromOldest int64 = 0
+// ResumeFromOldest asks for the oldest height the ring holds.
+const ResumeFromOldest int64 = 0
 
-	// ReasonNotHeld is the reason of a gap that covers heights the ring no longer holds.
-	ReasonNotHeld = "the ring no longer holds these heights"
-)
+// ReasonNotHeld is the reason of a gap that covers heights the ring no longer holds.
+const ReasonNotHeld = "the ring no longer holds these heights"
 
 type ringEntry struct {
 	height int64

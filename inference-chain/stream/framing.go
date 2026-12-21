@@ -8,15 +8,13 @@ import (
 	"github.com/productscience/inference/stream/streamv1"
 )
 
-const (
-	lengthPrefixBytes = 4
+const lengthPrefixBytes = 4
 
-	// MaxFrameBytes bounds the length a frame may announce, so a corrupt prefix cannot make a reader allocate without limit.
-	MaxFrameBytes = 1 << 30
+// MaxFrameBytes bounds the length a frame may announce, so a corrupt prefix cannot make a reader allocate without limit.
+const MaxFrameBytes = 1 << 30
 
-	// MaxResumeRequestBytes bounds the length of the one message a reader sends.
-	MaxResumeRequestBytes = 64
-)
+// MaxResumeRequestBytes bounds the length of the one message a reader sends.
+const MaxResumeRequestBytes = 64
 
 type marshaler interface{ Marshal() ([]byte, error) }
 

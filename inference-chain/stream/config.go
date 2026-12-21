@@ -7,10 +7,10 @@ import (
 	"github.com/spf13/cast"
 )
 
-const (
-	// DefaultRingBlocks is how many committed blocks the ring holds for a reader that is behind or reconnecting.
-	DefaultRingBlocks = 64
+// DefaultRingBlocks is how many committed blocks the ring holds for a reader that is behind or reconnecting.
+const DefaultRingBlocks = 64
 
+const (
 	configSection       = "stream"
 	configKeyEnabled    = configSection + ".enabled"
 	configKeyRingBlocks = configSection + ".ring-blocks"

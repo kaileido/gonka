@@ -10,17 +10,13 @@ import (
 	"github.com/productscience/inference/stream"
 )
 
+// The RPC limits are the CometBFT fork's defaults, written out so that a fork bump cannot change the limits of homes created later.
+// See profiles/README.md for the reason to keep each value.
 const (
-	// The RPC limits below are the CometBFT fork's defaults, written out so that a fork bump cannot change the limits of homes created later; each comment gives the reason to keep the value.
-	// Stays under a 1024 file-descriptor limit with room for p2p connections and databases.
-	rpcMaxOpenConnections = 900
-	// Each API node holds one NewBlock subscription, so 100 clients leave room for tooling.
-	rpcMaxSubscriptionClients = 100
-	// A broadcast_tx body carries one base64 transaction.
-	rpcMaxBodyBytes = 1_000_000
-	// The net/http default.
-	rpcMaxHeaderBytes = 1 << 20
-	// The fork's limiter for expensive calls such as block_results and tx_search; the read-node profile raises it.
+	rpcMaxOpenConnections         = 900
+	rpcMaxSubscriptionClients     = 100
+	rpcMaxBodyBytes               = 1_000_000
+	rpcMaxHeaderBytes             = 1 << 20
 	rpcMaxConcurrentHeavyRequests = 8
 	rpcHeavyRequestTimeout        = 10 * time.Second
 )

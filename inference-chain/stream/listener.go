@@ -17,11 +17,11 @@ const ReasonBlockNotCaptured = "the block frame was not captured, its writes wer
 
 // Listener implements storetypes.ABCIListener: it copies what a block produced into frames and pushes them into a ring.
 // It reads its arguments and never writes to them, does no I/O, always returns nil and never waits, so baseapp cannot be slowed or failed by it.
+// Its pending field is the block frame of the block being committed; baseapp calls ListenFinalizeBlock and ListenCommit one after the other from the consensus connection.
 type Listener struct {
 	ring       *Ring
 	appVersion string
-	// pending is the block frame of the block being committed; baseapp calls ListenFinalizeBlock and ListenCommit one after the other from the consensus connection.
-	pending *streamv1.BlockFrame
+	pending    *streamv1.BlockFrame
 }
 
 var _ storetypes.ABCIListener = (*Listener)(nil)

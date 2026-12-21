@@ -15,18 +15,16 @@ import (
 	"github.com/productscience/inference/stream/streamv1"
 )
 
-const (
-	// SocketFileName is the unix socket of the publisher inside the data directory of the home.
-	SocketFileName = "stream.sock"
+// SocketFileName is the unix socket of the publisher inside the data directory of the home.
+const SocketFileName = "stream.sock"
 
-	// WriteTimeout is how long one frame may take to reach the reader before the connection is dropped, so a stalled reader does not hold the only slot.
-	WriteTimeout = 10 * time.Second
+// WriteTimeout is how long one frame may take to reach the reader before the connection is dropped, so a stalled reader does not hold the only slot.
+const WriteTimeout = 10 * time.Second
 
-	// ResumeRequestTimeout is how long a connected reader has to send its resume request.
-	ResumeRequestTimeout = 5 * time.Second
+// ResumeRequestTimeout is how long a connected reader has to send its resume request.
+const ResumeRequestTimeout = 5 * time.Second
 
-	socketPermissions os.FileMode = 0o600
-)
+const socketPermissions os.FileMode = 0o600
 
 // Server serves the frames of a ring to one reader at a time over a unix socket.
 type Server struct {
