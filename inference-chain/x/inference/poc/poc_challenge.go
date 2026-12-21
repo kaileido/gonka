@@ -8,6 +8,7 @@ import (
 	"cosmossdk.io/collections"
 	sdkerrors "cosmossdk.io/errors"
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/shopspring/decimal"
 )
@@ -442,7 +443,7 @@ func (k Keeper) CreatePoCChallenge(ctx context.Context, msg *types.MsgCreatePoCC
 	if epoch.Index >= bitcoin.GenesisEpoch {
 		epochsSinceGenesis = epoch.Index - bitcoin.GenesisEpoch
 	}
-	fixedReward, err := CalculateFixedEpochReward(epochsSinceGenesis, bitcoin.InitialEpochReward, bitcoin.DecayRate)
+	fixedReward, err := settle.CalculateFixedEpochReward(epochsSinceGenesis, bitcoin.InitialEpochReward, bitcoin.DecayRate)
 	if err != nil {
 		return nil, err
 	}

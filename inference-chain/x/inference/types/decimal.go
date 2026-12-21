@@ -34,13 +34,6 @@ func (d *Decimal) ToFloat() float64 {
 	return d.ToDecimal().InexactFloat64()
 }
 
-func (d *Decimal) CloneOrOne() *Decimal {
-	if d == nil || (d.Value == 0 && d.Exponent == 0) {
-		return &Decimal{Value: 1, Exponent: 0}
-	}
-	return &Decimal{Value: d.Value, Exponent: d.Exponent}
-}
-
 func (d *Decimal) LegacyDecOrOne() sdkmath.LegacyDec {
 	if d == nil || (d.Value == 0 && d.Exponent == 0) {
 		return sdkmath.LegacyOneDec()

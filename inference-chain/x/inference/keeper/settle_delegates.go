@@ -214,10 +214,6 @@ func (k Keeper) TransferOldSettleAmountsToGovernance(ctx context.Context, before
 	return u.TransferOldSettleAmountsToGovernance(ctx, beforeEpochIndex)
 }
 
-func CalculateFixedEpochReward(epochsSinceGenesis uint64, initialReward uint64, decayRate *types.Decimal) (uint64, error) {
-	return settle.CalculateFixedEpochReward(epochsSinceGenesis, initialReward, decayRate)
-}
-
 func ApplyPowerCappingForWeights(participants []*types.ActiveParticipant) ([]*types.ActiveParticipant, bool) {
 	return settle.ApplyPowerCappingForWeights(participants)
 }
