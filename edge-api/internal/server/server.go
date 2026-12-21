@@ -47,11 +47,31 @@ const (
 //   - /v2/... (queryapi: the same documents in an envelope, typed by common/queryapi/openapi.v2.yaml, and the /v2/events stream)
 //
 // commits delivers the heights the chain commits. With it, the /v1 routes that read the node and repeat per height are served from documents built at the committed height, see common/queryapi/docs/README.md; nil keeps every route reading the chain per request.
-func New(chainClient *chain.Client, commits <-chan docs.CommitEvent) *Server {
-	return newServer(chainClient, commits, time.Now)
+func New(chainClient *chain.Client, commits <-chan docs.CommitEvent, options ...Option) *Server {
+	return newServer(chainClient, commits, time.Now, options...)
 }
 
-func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now func() time.Time) *Server {
+// Option changes how the server treats the commit events it is given.
+type Option func(*settings)
+
+type settings struct {
+	sourceName string
+	stream     *queryapi.StreamOptions
+}
+
+// WithStreamSource names the commit source as readd and turns on stream invalidation and the shadow check: the source reports the store prefixes each height wrote.
+func WithStreamSource(stream queryapi.StreamOptions) Option {
+	return func(s *settings) {
+		s.sourceName = docs.SourceNameReadd
+		s.stream = &stream
+	}
+}
+
+func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now func() time.Time, options ...Option) *Server {
+	chosen := settings{sourceName: docs.SourceNameCometWebsocket}
+	for _, option := range options {
+		option(&chosen)
+	}
 	e := echo.New()
 	e.HideBanner = true
 	e.HidePort = true
@@ -82,8 +102,14 @@ func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now f
 		documents = queryapi.NewDocumentHandlers(chainClient, func(height int64) queryapi.ChainClient {
 			return docs.NewChainAt(chainClient.QueryConn(), height)
 		}, now)
-		sourceName = docs.SourceNameCometWebsocket
+		sourceName = chosen.sourceName
 		handlers = documents
+		if chosen.stream != nil {
+			stream := *chosen.stream
+			stream.Observer = metrics
+			documents.EnableStream(stream)
+			metrics.ObserveStreamKinds(documents)
+		}
 	}
 	gen.RegisterHandlers(e, handlers)
 

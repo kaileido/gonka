@@ -8,7 +8,7 @@ Without it every request to a `/v1` route that reads the chain reads the node ag
 
 ## Data flow
 
-1. A `CommitSource` reports each committed height. `HeaderSource` (`EDGE_API_COMMIT_SOURCE=comet-ws`) follows CometBFT's `tm.event='NewBlockHeader'` websocket subscription; while the socket is down, or no header has come for 10 seconds, it polls `/abci_info`, the height the app has committed, every 10 seconds, and a socket silent for 30 seconds is closed and opened again. It sends heights in order, and marks the first event after a lost socket or a skipped height with `Resync`.
+1. A `CommitSource` reports each committed height. `HeaderSource` (`EDGE_API_COMMIT_SOURCE=comet-ws`) follows CometBFT's `tm.event='NewBlockHeader'` websocket subscription; while the socket is down, or no header has come for 10 seconds, it polls `/abci_info`, the height the app has committed, every 10 seconds, and a socket silent for 30 seconds is closed and opened again. It sends heights in order, and marks the first event after a lost socket or a skipped height with `Resync`. `ReaddSource` (`EDGE_API_COMMIT_SOURCE=readd`) follows `GET /stream/v1?topics=heights` of the readd service: it resumes with `Last-Event-ID` after the last height it sent, resyncs from the tip when readd answers 410 Gone because that height is no longer held, and reconnects after 1 second, doubling to 30 seconds, with a reopen after 30 seconds without an event. Each event carries the store prefixes the height wrote, one key byte each, which `Dependencies` matches against what each document kind reads.
 2. `queryapi.DocumentHandlers.MarkDirty` stores the highest committed height. Until the first one arrives, and again when no newer height has come for a minute (a stalled source or a halted chain), the routes read the chain per request, as before.
 3. A request finds the document for the committed height. A miss builds it once through `queryapi`'s `sharedRead`, so concurrent requests wait for one build, the number of builds and kept documents is bounded, and a slow node answers 503 with `Retry-After`.
 4. A build reads the node through `ChainAt`, which sends `x-cosmos-block-height` with every call, so one document is a function of one height. ABCI queries take the height from their request, which the builders set.
@@ -39,7 +39,19 @@ The ETag is `"<kind>:<first 16 hex of sha256 of the body>"`. It does not contain
 
 ## Configuration
 
-`EDGE_API_COMMIT_SOURCE` selects the source: `comet-ws` (default) or `none`. `none` serves every route by reading the chain per request, exactly as before this package existed, and is the rollback switch. Any other value stops edge-api at start. The source follows `CHAIN_RPC_URL` while the reads go to `CHAIN_GRPC_URL`, so both must point at the same node; a height the reading node has not reached yet is refused. The variable is listed beside the other edge-api variables in `deploy/join/config.env.template`.
+`EDGE_API_COMMIT_SOURCE` selects the source: `comet-ws` (default), `readd` or `none`. `none` serves every route by reading the chain per request, exactly as before this package existed, and is the rollback switch. Any other value stops edge-api at start. The `comet-ws` source follows `CHAIN_RPC_URL` while the reads go to `CHAIN_GRPC_URL`, so both must point at the same node, and the `readd` source follows `READD_URL`, whose node must not be ahead of the `CHAIN_GRPC_URL` node; a height the reading node has not reached yet is refused. The variable is listed beside the other edge-api variables in `deploy/join/config.env.template`.
+
+`READD_URL` is required when the source is `readd` and ignored otherwise. `EDGE_API_SHADOW_RATE` (default `0.01`, from 0 to 1) is the share of stream-served documents that are rebuilt and compared, and only the `readd` source uses it.
+
+## Stream invalidation and the shadow check
+
+With the `readd` source a document of a kind that declares store prefixes is kept across the heights that did not write them. The declared kinds are `governance.models` and `governance.models-legacy` (inference `Models`), `pricing` (inference `EffectiveEpochIndex` and `EpochGroupData`), `bridge.addresses` (inference `BridgeContractAddresses`) and `bls.epoch` (bls `epoch_bls_data`), listed in `queryapi/documents_stream.go` with the keeper query each one reads. Every other kind is rebuilt at each height: `models.active` carries its build time, the restrictions answers are computed from the block height, the PoC batches query also reads account public keys from the auth store, and the epoch and participants documents have their own lifetimes.
+
+A kept document answers with the `X-Block-Height` it was built at, because the state it describes did not change after that. The source `none` and `comet-ws` report no written prefixes, so every kind is rebuilt at each height there.
+
+The shadow check takes a sampled share of the requests served from a kept document built before the committed height, rebuilds it at the committed height without the cache and compares the bytes. A mismatch increments `edgeapi_shadow_mismatches_total`, logs `shadow check: stream-served document differs from a rebuild` once per kind and turns the stream off for that kind until restart. Every document is checked for 100 heights after the start; a write to the `upgrade` store, which is how an app version change shows in the stream, rebuilds every kind at each height for the next 100 heights and checks every document for the 100 after. The metrics are in `docs/observability/observability-overview.md`.
+
+The decoder is held to `testdata/readd/stream.sse` and `gone.json`: the SSE output and the 410 body of readd's own handler, recorded from its test store with heights 1 to 4 (the last ones writing inference, bank, bls and upgrade keys), a gap over heights 5 and 6, and height 7.
 
 ## Limits
 

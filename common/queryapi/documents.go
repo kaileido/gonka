@@ -60,6 +60,7 @@ type DocumentHandlers struct {
 	reads map[docs.DocKind]*sharedRead[*docs.Doc]
 
 	commitFeed chan docs.CommitEvent
+	stream     *streamState
 }
 
 var _ gen.ServerInterface = (*DocumentHandlers)(nil)
@@ -86,11 +87,16 @@ func NewDocumentHandlers(client ChainClient, chainAt func(height int64) ChainCli
 // MarkDirty records a committed height; a document keyed by height is not served at a newer one, while the participants list and a past epoch's document keep their own longer lifetimes.
 // A resync needs nothing more. It must be called from one goroutine.
 func (d *DocumentHandlers) MarkDirty(event docs.CommitEvent) {
-	if event.Height > d.committed.Load() {
+	newer := event.Height > d.committed.Load()
+	if !newer && !event.Resync {
+		return
+	}
+	if d.stream != nil {
+		d.stream.dependencies.Apply(event)
+	}
+	if newer {
 		d.committedAt.Store(d.now().UnixNano())
 		d.committed.Store(event.Height)
-	} else if !event.Resync {
-		return
 	}
 	if d.commitFeed == nil {
 		return

@@ -24,11 +24,13 @@ var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5
 // Metrics owns the edge-api series on a private registry.
 // A private registry keeps them out of dapi, which mounts the same queryapi handlers.
 type Metrics struct {
-	registry  *prometheus.Registry
-	requests  *prometheus.CounterVec
-	duration  *prometheus.HistogramVec
-	nodeReads *prometheus.CounterVec
-	now       func() time.Time
+	registry         *prometheus.Registry
+	requests         *prometheus.CounterVec
+	duration         *prometheus.HistogramVec
+	nodeReads        *prometheus.CounterVec
+	shadowChecks     prometheus.Counter
+	shadowMismatches prometheus.Counter
+	now              func() time.Time
 }
 
 // NewMetrics registers the series; now times each request.
@@ -50,10 +52,39 @@ func NewMetrics(now func() time.Time, handlerDeadline time.Duration) *Metrics {
 			Help: "Node reads by route pattern and gRPC method, one per attempt. " +
 				"A read another request's load already started is credited to the route that started it.",
 		}, []string{"route", "method"}),
+		shadowChecks: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "edgeapi_shadow_checks_total",
+			Help: "Stream-served documents rebuilt and compared with the bytes that were served.",
+		}),
+		shadowMismatches: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: "edgeapi_shadow_mismatches_total",
+			Help: "Shadow checks whose rebuild differed from the served document; the first of a kind disables stream invalidation for it.",
+		}),
 		now: now,
 	}
-	m.registry.MustRegister(m.requests, m.duration, m.nodeReads)
+	m.registry.MustRegister(m.requests, m.duration, m.nodeReads, m.shadowChecks, m.shadowMismatches)
 	return m
+}
+
+// ShadowChecked counts one shadow check and, when the rebuild differed, one mismatch.
+func (m *Metrics) ShadowChecked(mismatched bool) {
+	m.shadowChecks.Inc()
+	if mismatched {
+		m.shadowMismatches.Inc()
+	}
+}
+
+// StreamStats is what the documents report about stream invalidation.
+type StreamStats interface {
+	DisabledKinds() int
+}
+
+// ObserveStreamKinds exports how many document kinds the shadow check returned to a rebuild at every height.
+func (m *Metrics) ObserveStreamKinds(stats StreamStats) {
+	m.registry.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+		Name: "edgeapi_stream_kinds_disabled",
+		Help: "Document kinds whose stream invalidation the shadow check turned off.",
+	}, func() float64 { return float64(stats.DisabledKinds()) }))
 }
 
 // EventStats is what the event hub reports to the metrics.

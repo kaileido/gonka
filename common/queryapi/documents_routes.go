@@ -57,15 +57,21 @@ func routeDocumentReads(now func() time.Time) map[docs.DocKind]*sharedRead[*docs
 }
 
 // documentAtHeight returns the document of kind and argument at height, built by build on a miss.
-// The key carries the height, so the next committed height never reads this one.
+// The key carries the height, so the next committed height never reads this one, unless stream invalidation shows that the height did not write what the kind reads.
 func documentAtHeight[V any](ctx context.Context, d *DocumentHandlers, height int64, kind docs.DocKind, argument string, build func(context.Context, ChainClient) (V, error)) (*docs.Doc, error) {
-	return d.reads[kind].get(ctx, argument+heightKeySeparator+heightKey(height), func(loadCtx context.Context) (*docs.Doc, error) {
+	rebuild := func(loadCtx context.Context) (*docs.Doc, error) {
 		value, err := build(loadCtx, d.chainAt(height))
 		if err != nil {
 			return nil, err
 		}
 		return docs.NewDoc(docs.DocKey{Kind: kind, Arg: argument}, height, 0, docs.Block, true, value, d.now())
-	})
+	}
+	key, streamed := d.documentKey(kind, argument, height)
+	doc, err := d.reads[kind].get(ctx, key, rebuild)
+	if err == nil && streamed {
+		d.stream.checkShadow(kind, doc, height, rebuild)
+	}
+	return doc, err
 }
 
 // storedReadError answers a busy read with 503 and Retry-After and passes any other error on unchanged, so a route keeps the status it has without the store.

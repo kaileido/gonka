@@ -188,7 +188,7 @@ helpers, versions).
 - **Entry / wiring:** `edge-api/cmd/edge-api/main.go`,
   `edge-api/internal/server/server.go`, handlers under `edge-api/queryapi/`.
 - **Port:** `EDGE_API_PORT` (default `18080`).
-- **Commit source:** `EDGE_API_COMMIT_SOURCE` is `comet-ws` (default) or `none`; `none` makes every route read the chain per request. See [common/queryapi/docs/README.md](../../common/queryapi/docs/README.md).
+- **Commit source:** `EDGE_API_COMMIT_SOURCE` is `comet-ws` (default), `readd` (follows the readd service at `READD_URL`, and `EDGE_API_SHADOW_RATE`, default `0.01`, sets the share of stream-served documents that are rebuilt and compared) or `none`; `none` makes every route read the chain per request. See [common/queryapi/docs/README.md](../../common/queryapi/docs/README.md).
 
 ### Multi-instance today
 

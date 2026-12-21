@@ -141,17 +141,18 @@ type emitter struct {
 
 // emit sends header unless it is not newer than the last one; it reports false when ctx ended first.
 func (e *emitter) emit(ctx context.Context, header Header) bool {
-	if header.Height <= e.last {
+	return e.send(ctx, CommitEvent{Height: header.Height, Time: header.Time})
+}
+
+// send is emit for a source that fills more of the event than the header; a Resync already set on event is kept.
+func (e *emitter) send(ctx context.Context, event CommitEvent) bool {
+	if event.Height <= e.last {
 		return true
 	}
-	event := CommitEvent{
-		Height: header.Height,
-		Time:   header.Time,
-		Resync: e.resync || (e.last != 0 && header.Height > e.last+1),
-	}
+	event.Resync = event.Resync || e.resync || (e.last != 0 && event.Height > e.last+1)
 	select {
 	case e.events <- event:
-		e.last, e.resync = header.Height, false
+		e.last, e.resync = event.Height, false
 		return true
 	case <-ctx.Done():
 		return false

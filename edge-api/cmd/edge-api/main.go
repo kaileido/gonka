@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"common/chain"
+	"common/queryapi"
 	"common/queryapi/docs"
 	"edge-api/internal/server"
 	"edge-api/observability"
@@ -28,6 +30,8 @@ const (
 	envDrainAnnounce  = "EDGE_API_DRAIN_ANNOUNCE"
 	envShutdownBudget = "EDGE_API_SHUTDOWN_BUDGET"
 	envCommitSource   = "EDGE_API_COMMIT_SOURCE"
+	envReaddURL       = "READD_URL"
+	envShadowRate     = "EDGE_API_SHADOW_RATE"
 
 	// commitSourceNone keeps every route reading the chain per request.
 	commitSourceNone = "none"
@@ -103,7 +107,11 @@ func run() int {
 		return 1
 	}
 
-	srv := server.New(chainClient, commits)
+	var serverOptions []server.Option
+	if cfg.CommitSource == docs.SourceNameReadd {
+		serverOptions = append(serverOptions, server.WithStreamSource(queryapi.StreamOptions{ShadowRate: cfg.ShadowRate}))
+	}
+	srv := server.New(chainClient, commits, serverOptions...)
 	addr := fmt.Sprintf(":%d", cfg.Port)
 
 	errCh := make(chan error, 1)
@@ -137,6 +145,13 @@ func run() int {
 func startCommitEvents(ctx context.Context, cfg config) (<-chan docs.CommitEvent, error) {
 	if cfg.CommitSource == commitSourceNone {
 		return nil, nil
+	}
+	if cfg.CommitSource == docs.SourceNameReadd {
+		source, err := docs.NewReaddSource(cfg.ReaddURL, nil, docs.SystemClock{})
+		if err != nil {
+			return nil, err
+		}
+		return source.Subscribe(ctx, 0)
 	}
 	feed, err := docs.NewCometFeed(cfg.ChainRPCURL)
 	if err != nil {
@@ -263,6 +278,9 @@ func awaitDrainAnnouncement(window time.Duration, force <-chan os.Signal) os.Sig
 	}
 }
 
+// defaultShadowRate is the share of stream-served documents rebuilt and compared; a full window of rebuilds follows a start or an upgrade regardless.
+const defaultShadowRate = 0.01
+
 type config struct {
 	Port         int
 	ChainGRPCURL string
@@ -274,8 +292,9 @@ type config struct {
 	// ChainRPCDerived records that ChainRPCURL was guessed from the gRPC host
 	// rather than configured, so main can say so once at startup.
 	ChainRPCDerived bool
-	// CommitSource is what tells the server a height was committed: docs.SourceNameCometWebsocket or commitSourceNone.
-	CommitSource string
+	CommitSource    string
+	ReaddURL        string
+	ShadowRate      float64
 }
 
 // loadConfig requires CHAIN_GRPC_URL explicitly: defaulting it to localhost used
@@ -327,9 +346,17 @@ func loadConfig() (config, error) {
 	if commitSource == "" {
 		commitSource = defaultCommitSource
 	}
-	if commitSource != docs.SourceNameCometWebsocket && commitSource != commitSourceNone {
-		return config{}, fmt.Errorf("%s=%q is not supported: use %q or %q",
-			envCommitSource, commitSource, docs.SourceNameCometWebsocket, commitSourceNone)
+	if commitSource != docs.SourceNameCometWebsocket && commitSource != docs.SourceNameReadd && commitSource != commitSourceNone {
+		return config{}, fmt.Errorf("%s=%q is not supported: use %q, %q or %q",
+			envCommitSource, commitSource, docs.SourceNameCometWebsocket, docs.SourceNameReadd, commitSourceNone)
+	}
+	readdURL := strings.TrimSpace(os.Getenv(envReaddURL))
+	if commitSource == docs.SourceNameReadd && readdURL == "" {
+		return config{}, fmt.Errorf("%s is required when %s=%s (example: http://readd:8080)", envReaddURL, envCommitSource, docs.SourceNameReadd)
+	}
+	shadowRate, err := shadowRateFromEnv()
+	if err != nil {
+		return config{}, err
 	}
 
 	return config{
@@ -340,7 +367,22 @@ func loadConfig() (config, error) {
 		DrainAnnounce:   drainAnnounce,
 		ShutdownBudget:  shutdownBudget,
 		CommitSource:    commitSource,
+		ReaddURL:        readdURL,
+		ShadowRate:      shadowRate,
 	}, nil
+}
+
+// shadowRateFromEnv reads the share of stream-served documents to rebuild and compare; it must lie in [0, 1].
+func shadowRateFromEnv() (float64, error) {
+	raw := strings.TrimSpace(os.Getenv(envShadowRate))
+	if raw == "" {
+		return defaultShadowRate, nil
+	}
+	rate, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(rate) || rate < 0 || rate > 1 {
+		return 0, fmt.Errorf("%s=%q must be a number from 0 to 1", envShadowRate, raw)
+	}
+	return rate, nil
 }
 
 // validateDrainAnnounce accepts zero as an explicit direct-deployment mode.

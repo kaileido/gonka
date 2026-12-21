@@ -22,6 +22,8 @@ x-edge-api: &edge-api
     - EDGE_API_DRAIN_ANNOUNCE=${EDGE_API_DRAIN_ANNOUNCE:-0s}
     - EDGE_API_SHUTDOWN_BUDGET=${EDGE_API_SHUTDOWN_BUDGET:-2m}
     - EDGE_API_COMMIT_SOURCE=${EDGE_API_COMMIT_SOURCE:-comet-ws}
+    - READD_URL=${READD_URL:-}
+    - EDGE_API_SHADOW_RATE=${EDGE_API_SHADOW_RATE:-0.01}
   depends_on:
     - node
   healthcheck:

@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"common/chain"
+	"common/queryapi"
 	"common/queryapi/docs"
 )
 
@@ -103,4 +104,30 @@ func TestNew_WithoutACommitSourceReadsTheChainPerRequest(t *testing.T) {
 	require.Equal(t, http.StatusOK, second.Code)
 	assert.Empty(t, first.Header().Get(blockHeightHeader))
 	assert.Equal(t, []string{"", ""}, conn.reads())
+}
+
+// Test flow:
+//  1. Build one server with the default commit source and one with the readd stream source, commit a height on each.
+//  2. Ask /v2/status of both and scrape /metrics.
+//  3. Expect the stream server to name readd as its source and export the shadow series at zero, and the default server to export neither the stream gauge nor claim readd.
+func TestNew_StreamSourceNamesReaddAndExportsTheShadowSeries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		plain := make(chan docs.CommitEvent)
+		streamed := make(chan docs.CommitEvent)
+		defer close(plain)
+		defer close(streamed)
+		plainServer := newServer(chain.NewFromConn(&epochInfoConn{}), plain, time.Now)
+		streamServer := newServer(chain.NewFromConn(&epochInfoConn{}), streamed, time.Now, WithStreamSource(queryapi.StreamOptions{ShadowRate: 0}))
+		plain <- docs.CommitEvent{Height: committedHeight}
+		streamed <- docs.CommitEvent{Height: committedHeight, Written: []docs.Dep{}}
+		synctest.Wait()
+
+		assert.Contains(t, serve(plainServer, http.MethodGet, "/v2/status", "").Body.String(), `"source":"comet-ws"`)
+		assert.Contains(t, serve(streamServer, http.MethodGet, "/v2/status", "").Body.String(), `"source":"readd"`)
+		streamMetrics := serve(streamServer, http.MethodGet, "/metrics", "").Body.String()
+		for _, series := range []string{"edgeapi_shadow_checks_total 0", "edgeapi_shadow_mismatches_total 0", "edgeapi_stream_kinds_disabled 0"} {
+			assert.Contains(t, streamMetrics, series)
+		}
+		assert.NotContains(t, serve(plainServer, http.MethodGet, "/metrics", "").Body.String(), "edgeapi_stream_kinds_disabled")
+	})
 }
