@@ -10,5 +10,5 @@ func (k msgServer) CreatePartialUpgrade(goCtx context.Context, msg *types.MsgCre
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.CreatePartialUpgrade(goCtx, msg)
+	return k.opsUnit().CreatePartialUpgrade(goCtx, msg)
 }

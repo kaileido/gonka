@@ -10,5 +10,5 @@ func (k msgServer) SubmitNewUnfundedParticipant(goCtx context.Context, msg *type
 	if err := k.CheckPermission(goCtx, msg, OpenRegistrationPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitNewUnfundedParticipant(goCtx, msg)
+	return k.opsUnit().SubmitNewUnfundedParticipant(goCtx, msg)
 }

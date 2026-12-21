@@ -10,5 +10,5 @@ func (k msgServer) RemoveParticipantsFromAllowList(goCtx context.Context, msg *t
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.RemoveParticipantsFromAllowList(goCtx, msg)
+	return k.opsUnit().RemoveParticipantsFromAllowList(goCtx, msg)
 }

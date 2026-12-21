@@ -10,5 +10,5 @@ func (k msgServer) CancelMaintenance(goCtx context.Context, msg *types.MsgCancel
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.CancelMaintenance(goCtx, msg)
+	return k.opsUnit().CancelMaintenance(goCtx, msg)
 }

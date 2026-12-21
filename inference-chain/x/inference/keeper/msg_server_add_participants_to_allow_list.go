@@ -10,5 +10,5 @@ func (k msgServer) AddParticipantsToAllowList(goCtx context.Context, msg *types.
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.AddParticipantsToAllowList(goCtx, msg)
+	return k.opsUnit().AddParticipantsToAllowList(goCtx, msg)
 }

@@ -10,5 +10,5 @@ func (k msgServer) SubmitNewParticipant(goCtx context.Context, msg *types.MsgSub
 	if err := k.CheckPermission(goCtx, msg, OpenRegistrationPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitNewParticipant(goCtx, msg)
+	return k.opsUnit().SubmitNewParticipant(goCtx, msg)
 }

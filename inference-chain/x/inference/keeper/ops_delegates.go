@@ -181,38 +181,6 @@ func (k Keeper) MaintenanceSchedulability(ctx context.Context, req *types.QueryM
 	return k.opsUnit().MaintenanceSchedulability(ctx, req)
 }
 
-func (k Keeper) ScheduleMaintenance(goCtx context.Context, msg *types.MsgScheduleMaintenance) (*types.MsgScheduleMaintenanceResponse, error) {
-	return k.opsUnit().ScheduleMaintenance(goCtx, msg)
-}
-
-func (k Keeper) CancelMaintenance(goCtx context.Context, msg *types.MsgCancelMaintenance) (*types.MsgCancelMaintenanceResponse, error) {
-	return k.opsUnit().CancelMaintenance(goCtx, msg)
-}
-
-func (k Keeper) AddParticipantsToAllowList(goCtx context.Context, msg *types.MsgAddParticipantsToAllowList) (*types.MsgAddParticipantsToAllowListResponse, error) {
-	return k.opsUnit().AddParticipantsToAllowList(goCtx, msg)
-}
-
-func (k Keeper) RemoveParticipantsFromAllowList(goCtx context.Context, msg *types.MsgRemoveParticipantsFromAllowList) (*types.MsgRemoveParticipantsFromAllowListResponse, error) {
-	return k.opsUnit().RemoveParticipantsFromAllowList(goCtx, msg)
-}
-
-func (k Keeper) SubmitHardwareDiff(goCtx context.Context, msg *types.MsgSubmitHardwareDiff) (*types.MsgSubmitHardwareDiffResponse, error) {
-	return k.opsUnit().SubmitHardwareDiff(goCtx, msg)
-}
-
-func (k Keeper) CreatePartialUpgrade(goCtx context.Context, msg *types.MsgCreatePartialUpgrade) (*types.MsgCreatePartialUpgradeResponse, error) {
-	return k.opsUnit().CreatePartialUpgrade(goCtx, msg)
-}
-
-func (k Keeper) SubmitNewParticipant(goCtx context.Context, msg *types.MsgSubmitNewParticipant) (*types.MsgSubmitNewParticipantResponse, error) {
-	return k.opsUnit().SubmitNewParticipant(goCtx, msg)
-}
-
-func (k Keeper) SubmitNewUnfundedParticipant(goCtx context.Context, msg *types.MsgSubmitNewUnfundedParticipant) (*types.MsgSubmitNewUnfundedParticipantResponse, error) {
-	return k.opsUnit().SubmitNewUnfundedParticipant(goCtx, msg)
-}
-
 func (k Keeper) ProcessPartialUpgrades(ctx context.Context, blockHeight int64) {
 	k.opsUnit().ProcessPartialUpgrades(ctx, blockHeight)
 }

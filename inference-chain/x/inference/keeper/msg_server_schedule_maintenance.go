@@ -10,5 +10,5 @@ func (k msgServer) ScheduleMaintenance(goCtx context.Context, msg *types.MsgSche
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.ScheduleMaintenance(goCtx, msg)
+	return k.opsUnit().ScheduleMaintenance(goCtx, msg)
 }

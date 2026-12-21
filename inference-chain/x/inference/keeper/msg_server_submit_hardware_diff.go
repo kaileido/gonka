@@ -10,5 +10,5 @@ func (k msgServer) SubmitHardwareDiff(goCtx context.Context, msg *types.MsgSubmi
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitHardwareDiff(goCtx, msg)
+	return k.opsUnit().SubmitHardwareDiff(goCtx, msg)
 }
