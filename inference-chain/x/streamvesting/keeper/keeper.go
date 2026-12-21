@@ -25,7 +25,6 @@ type (
 		// should be the x/gov module account.
 		authority string
 
-		bankKeeper            types.BankKeeper
 		bookkeepingBankKeeper types.BookkeepingBankKeeper
 
 		// Collections schema and stores
@@ -41,7 +40,6 @@ func NewKeeper(
 	logger log.Logger,
 	authority string,
 
-	bankKeeper types.BankKeeper,
 	bookkeepingBankKeeper types.BookkeepingBankKeeper,
 ) Keeper {
 	if _, err := sdk.AccAddressFromBech32(authority); err != nil {
@@ -58,7 +56,6 @@ func NewKeeper(
 		authority:    authority,
 		logger:       logger,
 
-		bankKeeper:            bankKeeper,
 		bookkeepingBankKeeper: bookkeepingBankKeeper,
 	}
 
