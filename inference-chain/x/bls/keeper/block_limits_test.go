@@ -48,27 +48,35 @@ func countRequestsWithStatus(t *testing.T, k Keeper, ctx sdk.Context, requestIDs
 }
 
 // Test flow:
-//  1. Build a keeper with no options, the way ProvideModule does, and file 201 requests that share one deadline.
+//  1. Build a keeper with no options, the way ProvideModule does, and another with zero limits, and file 201 requests that share one deadline on each.
 //  2. Run the deadline pass at that height and check exactly 200 requests expired and one is still collecting.
 //  3. Run the next block and check the last request expired.
-func TestProcessThresholdSigningDeadlines_DefaultKeeperExpiresTwoHundredPerBlock(t *testing.T) {
-	k, ctx := setupBlsKeeperForRetryTests(t)
-	epochID := uint64(406)
-	setSignedEpochForRetryTests(t, k, ctx, epochID)
-	setMaxSigningAttemptsForRetryTests(t, k, ctx, 1)
+func TestProcessThresholdSigningDeadlines_DefaultLimitExpiresTwoHundredPerBlock(t *testing.T) {
+	cases := map[string][]Option{
+		"no option":   nil,
+		"zero limits": {WithBlockLimits(BlockLimits{})},
+	}
+	for name, opts := range cases {
+		t.Run(name, func(t *testing.T) {
+			k, ctx := setupBlsKeeperForRetryTests(t, opts...)
+			epochID := uint64(406)
+			setSignedEpochForRetryTests(t, k, ctx, epochID)
+			setMaxSigningAttemptsForRetryTests(t, k, ctx, 1)
 
-	requestIDs := requestIndexedSignatures(t, k, ctx, epochID, productionExpiredRequestsPerBlock+1)
-	request, err := k.GetSigningStatus(ctx, requestIDs[0])
-	require.NoError(t, err)
+			requestIDs := requestIndexedSignatures(t, k, ctx, epochID, productionExpiredRequestsPerBlock+1)
+			request, err := k.GetSigningStatus(ctx, requestIDs[0])
+			require.NoError(t, err)
 
-	expiryCtx := ctx.WithBlockHeight(request.DeadlineBlockHeight)
-	require.NoError(t, k.ProcessThresholdSigningDeadlines(expiryCtx))
-	require.Equal(t, productionExpiredRequestsPerBlock, countRequestsWithStatus(t, k, expiryCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_EXPIRED))
-	require.Equal(t, 1, countRequestsWithStatus(t, k, expiryCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_COLLECTING_SIGNATURES))
+			expiryCtx := ctx.WithBlockHeight(request.DeadlineBlockHeight)
+			require.NoError(t, k.ProcessThresholdSigningDeadlines(expiryCtx))
+			require.Equal(t, productionExpiredRequestsPerBlock, countRequestsWithStatus(t, k, expiryCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_EXPIRED))
+			require.Equal(t, 1, countRequestsWithStatus(t, k, expiryCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_COLLECTING_SIGNATURES))
 
-	nextBlockCtx := expiryCtx.WithBlockHeight(expiryCtx.BlockHeight() + 1)
-	require.NoError(t, k.ProcessThresholdSigningDeadlines(nextBlockCtx))
-	require.Equal(t, productionExpiredRequestsPerBlock+1, countRequestsWithStatus(t, k, nextBlockCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_EXPIRED))
+			nextBlockCtx := expiryCtx.WithBlockHeight(expiryCtx.BlockHeight() + 1)
+			require.NoError(t, k.ProcessThresholdSigningDeadlines(nextBlockCtx))
+			require.Equal(t, productionExpiredRequestsPerBlock+1, countRequestsWithStatus(t, k, nextBlockCtx, requestIDs, types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_EXPIRED))
+		})
+	}
 }
 
 // Test flow:

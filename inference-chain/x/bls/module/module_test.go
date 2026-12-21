@@ -21,7 +21,7 @@ const (
 
 // Test flow:
 //  1. Build the keeper the way ProvideModule does, with no options, and file 201 signing requests that share one deadline.
-//  2. Run the module EndBlock at that height and check 200 requests expired and one is still collecting.
+//  2. Run the module EndBlock at that height and check exactly 200 requests expired.
 //  3. Run EndBlock on the next block and check the last request expired.
 func TestEndBlockExpiresTwoHundredSigningRequestsPerBlock(t *testing.T) {
 	k, ctx := keepertest.BlsKeeper(t)
