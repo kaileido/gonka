@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	"github.com/productscience/inference/x/inference/devshard"
 	"github.com/productscience/inference/x/inference/keeper"
 	"github.com/productscience/inference/x/inference/types"
 )
@@ -233,7 +234,7 @@ func TestSettleDevshardEscrow_WarmKeyGrantLookup(t *testing.T) {
 	_, err := k.StoreDevshardEscrow(ctx, &escrow, 1)
 	require.NoError(t, err)
 
-	quorum := keeper.DevshardQuorumFor(len(slots))
+	quorum := devshard.DevshardQuorumFor(len(slots))
 	warmKeys, warmAddrs := generateDevshardKeys(t, 1)
 	keys[quorum-1] = warmKeys[0]
 	msg := buildSettlementTestData(t, escrow, keys, makeHostStats(len(slots), 100_000_000), 0)

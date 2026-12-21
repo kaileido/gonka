@@ -1,5 +1,7 @@
 package types
 
+import "time"
+
 const (
 	// LegacyMsgStartInferenceTypeURL is the marker warm keys were identified by
 	// before v0.2.15. The message no longer exists, so authz MsgGrant rejects
@@ -15,3 +17,9 @@ const (
 	// re-runs grant-ml-ops-permissions.
 	WarmKeyGrantMarkerTypeURL = "/inference.inference.MsgClaimRewards"
 )
+
+// AuthzGrantExpired matches authz: a grant with an expiration is expired
+// only when now is strictly after that instant. A nil expiration never expires.
+func AuthzGrantExpired(expiration *time.Time, now time.Time) bool {
+	return expiration != nil && expiration.Before(now)
+}

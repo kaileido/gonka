@@ -35,7 +35,7 @@ func (k Keeper) distributeUnsettledEscrow(ctx context.Context, escrow types.Devs
 		grossByAddr[addr] += share
 	}
 
-	netByAddr, err := k.applyWorkCoinsBurn(ctx, grossByAddr, rateBps)
+	netByAddr, err := k.ApplyWorkCoinsBurn(ctx, grossByAddr, rateBps)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func (k Keeper) distributeUnsettledEscrow(ctx context.Context, escrow types.Devs
 		if payout == 0 {
 			continue
 		}
-		if err := k.payDevshardParticipant(ctx, addr, escrow.EpochIndex, payout, "devshard_escrow_unsettled_distribution"); err != nil {
+		if err := k.PayDevshardParticipant(ctx, addr, escrow.EpochIndex, payout, "devshard_escrow_unsettled_distribution"); err != nil {
 			return fmt.Errorf("pay participant %s for epoch %d: %w", addr, escrow.EpochIndex, err)
 		}
 	}

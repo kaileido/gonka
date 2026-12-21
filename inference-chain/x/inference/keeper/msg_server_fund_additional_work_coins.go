@@ -35,7 +35,12 @@ func (k Keeper) addWorkValue(ctx context.Context, key workKey, amount uint64) er
 	return k.AdditionalWork.Set(ctx, key, value)
 }
 
-func (k Keeper) workEpochOpen(ctx context.Context, epoch uint64) (bool, error) {
+// AddWorkCost adds a settled slot's cost to the participant's share of the epoch's funded work.
+func (k Keeper) AddWorkCost(ctx context.Context, epoch uint64, model, version, participant string, cost uint64) error {
+	return k.addWorkValue(ctx, additionalWorkKey(epoch, model, version, participant), cost)
+}
+
+func (k Keeper) WorkEpochOpen(ctx context.Context, epoch uint64) (bool, error) {
 	open, err := k.WorkOpenEpoch.Get(ctx)
 	if errors.Is(err, collections.ErrNotFound) {
 		return false, nil
@@ -51,7 +56,7 @@ func (k msgServer) FundAdditionalWorkCoins(ctx context.Context, msg *types.MsgFu
 	if !ok || epoch == 0 || msg.Epoch != epoch {
 		return nil, fmt.Errorf("funding requires the current epoch")
 	}
-	open, err := k.workEpochOpen(ctx, epoch)
+	open, err := k.WorkEpochOpen(ctx, epoch)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +161,7 @@ func (k Keeper) applyAdditionalWorkCoins(ctx sdk.Context, epoch uint64, particip
 			return err
 		}
 	}
-	net, err := k.applyWorkCoinsBurn(ctx, gross, rate)
+	net, err := k.ApplyWorkCoinsBurn(ctx, gross, rate)
 	if err != nil {
 		return err
 	}

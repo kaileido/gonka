@@ -1,4 +1,4 @@
-package keeper
+package devshard
 
 import (
 	"bytes"
@@ -258,7 +258,7 @@ func (k Keeper) HasWarmKeyGrant(ctx context.Context, granter, grantee string) (b
 
 	blockTime := sdk.UnwrapSDKContext(ctx).BlockTime()
 	for _, grant := range resp.Grants {
-		if !authzGrantExpired(grant.Expiration, blockTime) {
+		if !types.AuthzGrantExpired(grant.Expiration, blockTime) {
 			return true, nil
 		}
 	}
