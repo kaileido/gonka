@@ -3,11 +3,11 @@ package derive
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"slices"
 	"strings"
 
+	"cosmossdk.io/collections"
 	abci "github.com/cometbft/cometbft/abci/types"
 
 	"github.com/productscience/inference/stream/streamv1"
@@ -21,8 +21,6 @@ const UnitPrefixBytes = 1
 
 // BlockEventTxIndex is the tx_index of an event that belongs to the block and not to a transaction.
 const BlockEventTxIndex = -1
-
-const epochIndexBytes = 8
 
 // Filter is what one subscriber asked for.
 type Filter struct {
@@ -111,12 +109,12 @@ func writtenUnits(commit *streamv1.CommitFrame) []*streamv1.StoreUnit {
 		}
 	}
 	slices.SortFunc(units, func(left, right *streamv1.StoreUnit) int {
-		return cmpStrings(left.Store, right.Store, left.Prefix, right.Prefix)
+		return compareUnits(left.Store, right.Store, left.Prefix, right.Prefix)
 	})
 	return units
 }
 
-func cmpStrings(leftStore, rightStore string, leftPrefix, rightPrefix []byte) int {
+func compareUnits(leftStore, rightStore string, leftPrefix, rightPrefix []byte) int {
 	if byStore := strings.Compare(leftStore, rightStore); byStore != 0 {
 		return byStore
 	}
@@ -177,10 +175,12 @@ func changesetEvents(commit *streamv1.CommitFrame, filter Filter, base func() *s
 		if write.Store != inferencetypes.StoreKey || write.Delete {
 			continue
 		}
-		if filter.topics[streamv1.Topic_EPOCH] && bytes.Equal(write.Key, inferencetypes.EffectiveEpochIndexPrefix.Bytes()) && len(write.Value) == epochIndexBytes {
-			add(func(event *streamv1.StreamEvent) {
-				event.Body = &streamv1.StreamEvent_Epoch{Epoch: &streamv1.EpochBody{Index: binary.BigEndian.Uint64(write.Value)}}
-			})
+		if filter.topics[streamv1.Topic_EPOCH] && bytes.Equal(write.Key, inferencetypes.EffectiveEpochIndexPrefix.Bytes()) {
+			if index, err := collections.Uint64Value.Decode(write.Value); err == nil {
+				add(func(event *streamv1.StreamEvent) {
+					event.Body = &streamv1.StreamEvent_Epoch{Epoch: &streamv1.EpochBody{Index: index}}
+				})
+			}
 		}
 		if filter.topics[streamv1.Topic_PARAMS] && bytes.Equal(write.Key, inferencetypes.ParamsKey) {
 			add(func(event *streamv1.StreamEvent) {

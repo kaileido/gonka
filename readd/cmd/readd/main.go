@@ -34,6 +34,8 @@ const (
 	storeDirName      = "readd"
 	shutdownTimeout   = 5 * time.Second
 	headerTimeout     = 10 * time.Second
+	usageExitCode     = 2
+	serverCount       = 3
 )
 
 type config struct {
@@ -72,7 +74,7 @@ func parseFlags(arguments []string) (config, error) {
 		cfg.socket = stream.SocketPath(cfg.home)
 	}
 	if cfg.dataDir == "" {
-		cfg.dataDir = filepath.Join(cfg.home, "data", storeDirName)
+		cfg.dataDir = filepath.Join(filepath.Dir(stream.SocketPath(cfg.home)), storeDirName)
 	}
 	return cfg, nil
 }
@@ -85,7 +87,7 @@ func main() {
 	cfg, err := parseFlags(os.Args[1:])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		os.Exit(usageExitCode)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -135,7 +137,7 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	}
 	grpcServer := grpcapi.NewServer(&grpcapi.Service{Broker: hub})
 	httpServer := &http.Server{Addr: cfg.httpListen, Handler: mux, ReadHeaderTimeout: headerTimeout, BaseContext: func(net.Listener) context.Context { return ctx }}
-	errs := make(chan error, 3)
+	errs := make(chan error, serverCount)
 	readerDone := make(chan struct{})
 	go func() { errs <- grpcServer.Serve(grpcListener) }()
 	go func() { errs <- httpServer.ListenAndServe() }()

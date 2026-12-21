@@ -23,6 +23,10 @@ const (
 	lastEventIDHeader = "Last-Event-ID"
 	eventName         = "stream"
 	listSeparator     = ","
+	queryFrom         = "from"
+	queryTopics       = "topics"
+	queryEvent        = "event"
+	queryUnit         = "unit"
 )
 
 // Handler serves the SSE API.
@@ -101,7 +105,7 @@ func resumeHeight(event *streamv1.StreamEvent) int64 {
 func parseRequest(request *http.Request) (*streamv1.SubscribeRequest, error) {
 	query := request.URL.Query()
 	subscribe := &streamv1.SubscribeRequest{}
-	if from := query.Get("from"); from != "" {
+	if from := query.Get(queryFrom); from != "" {
 		height, err := strconv.ParseInt(from, 10, 64)
 		if err != nil {
 			return nil, fmt.Errorf("from must be a height, got %q", from)
@@ -115,15 +119,15 @@ func parseRequest(request *http.Request) (*streamv1.SubscribeRequest, error) {
 		}
 		subscribe.FromHeight = height + 1
 	}
-	for _, name := range splitList(query.Get("topics")) {
+	for _, name := range splitList(query.Get(queryTopics)) {
 		topic, known := streamv1.Topic_value[strings.ToUpper(name)]
 		if !known || topic == int32(streamv1.Topic_TOPIC_UNSPECIFIED) {
 			return nil, fmt.Errorf("unknown topic %q", name)
 		}
 		subscribe.Topics = append(subscribe.Topics, streamv1.Topic(topic))
 	}
-	subscribe.EventTypes = append(splitList(query.Get("event")), query["event_type"]...)
-	for _, spec := range query["unit"] {
+	subscribe.EventTypes = splitList(query.Get(queryEvent))
+	for _, spec := range query[queryUnit] {
 		storeName, prefix, _ := strings.Cut(spec, ":")
 		subscribe.Units = append(subscribe.Units, &streamv1.StoreUnit{Store: storeName, Prefix: []byte(prefix)})
 	}

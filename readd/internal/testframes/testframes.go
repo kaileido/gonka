@@ -18,6 +18,12 @@ import (
 // StoreName is the store the helper writes under.
 const StoreName = "inference"
 
+// firstBlockUnixTime is the time of height zero; a test block's time is this plus its height in seconds.
+const firstBlockUnixTime = 1_700_000_000
+
+// txGasUsed is the gas every test transaction result reports.
+const txGasUsed = 10
+
 // EscrowCreated is the event of the keeper's CreateDevshardEscrow with the attribute the SDK appends to every message event.
 func EscrowCreated(escrowID uint64, amount string) abci.Event {
 	return abci.Event{Type: "devshard_escrow_created", Attributes: []abci.EventAttribute{
@@ -46,10 +52,10 @@ func EscrowSettled(escrowID uint64) abci.Event {
 // Block returns the block and commit frames of height with one transaction per event list in txEvents.
 func Block(height int64, txEvents [][]abci.Event, writes ...*streamv1.StoreWrite) (*streamv1.BlockFrame, *streamv1.CommitFrame) {
 	response := &abci.ResponseFinalizeBlock{AppHash: []byte{0xa0, byte(height)}, Events: []abci.Event{{Type: "block_marker"}}}
-	frame := &streamv1.BlockFrame{Height: height, BlockHash: []byte{0xb0, byte(height)}, Time: time.Unix(1_700_000_000+height, 0).UTC(), AppHash: response.AppHash, AppVersion: "v0.2.18"}
+	frame := &streamv1.BlockFrame{Height: height, BlockHash: []byte{0xb0, byte(height)}, Time: time.Unix(firstBlockUnixTime+height, 0).UTC(), AppHash: response.AppHash, AppVersion: "v0.2.18"}
 	for index, events := range txEvents {
 		transaction := []byte(fmt.Sprintf("tx-%d-%d", height, index))
-		response.TxResults = append(response.TxResults, &abci.ExecTxResult{Code: 0, GasUsed: 10, Events: events})
+		response.TxResults = append(response.TxResults, &abci.ExecTxResult{Code: 0, GasUsed: txGasUsed, Events: events})
 		frame.Txs = append(frame.Txs, transaction)
 		frame.TxHashes = append(frame.TxHashes, cmttypes.Tx(transaction).Hash())
 	}

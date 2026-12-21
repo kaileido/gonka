@@ -20,7 +20,7 @@ import (
 // RingBlocks is the ring size the node side of the tests uses.
 const RingBlocks = 3
 
-// NodeSide is the A2a publisher the tests drive: the real listener, ring and socket server.
+// NodeSide is the node-side publisher the tests drive: the real listener, ring and socket server.
 type NodeSide struct {
 	Listener *stream.Listener
 	Ring     *stream.Ring
@@ -52,11 +52,11 @@ func StartNode(t testing.TB) *NodeSide {
 
 // Commit finalizes and commits one block through the real listener, the way baseapp does.
 func (node *NodeSide) Commit(height int64, txEvents [][]abci.Event, pairs ...*storetypes.StoreKVPair) error {
-	request := abci.RequestFinalizeBlock{Height: height, Hash: []byte{0xb0, byte(height)}, Time: time.Unix(1_700_000_000+height, 0).UTC()}
+	request := abci.RequestFinalizeBlock{Height: height, Hash: []byte{0xb0, byte(height)}, Time: time.Unix(firstBlockUnixTime+height, 0).UTC()}
 	response := abci.ResponseFinalizeBlock{AppHash: []byte{0xa0, byte(height)}}
 	for index, events := range txEvents {
 		request.Txs = append(request.Txs, []byte(fmt.Sprintf("tx-%d-%d", height, index)))
-		response.TxResults = append(response.TxResults, &abci.ExecTxResult{GasUsed: 10, Events: events})
+		response.TxResults = append(response.TxResults, &abci.ExecTxResult{GasUsed: txGasUsed, Events: events})
 	}
 	ctx := sdk.Context{}.WithContext(context.Background()).WithBlockHeight(height)
 	if err := node.Listener.ListenFinalizeBlock(ctx, request, response); err != nil {
