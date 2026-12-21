@@ -3865,7 +3865,7 @@ func (x *BlockFrame) GetTxs() [][]byte {
 	return nil
 }
 
-// CommitFrame carries the store writes the block committed, in write order.
+// CommitFrame carries the store writes the block committed, grouped by store name and in write order within a store.
 type CommitFrame struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

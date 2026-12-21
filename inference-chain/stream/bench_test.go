@@ -48,7 +48,7 @@ func reportPercentile99(b *testing.B, durations []time.Duration) {
 }
 
 func BenchmarkListenFinalizeBlock(b *testing.B) {
-	listener := NewListener(NewRing(DefaultRingBlocks), testAppVersion)
+	listener := NewListener(newTestRing(b, DefaultRingBlocks), testAppVersion)
 	block := newBenchmarkBlock(1)
 	durations := make([]time.Duration, 0, b.N)
 	b.ResetTimer()
@@ -62,7 +62,7 @@ func BenchmarkListenFinalizeBlock(b *testing.B) {
 }
 
 func BenchmarkListenCommit(b *testing.B) {
-	listener := NewListener(NewRing(DefaultRingBlocks), testAppVersion)
+	listener := NewListener(newTestRing(b, DefaultRingBlocks), testAppVersion)
 	block := newBenchmarkBlock(1)
 	durations := make([]time.Duration, 0, b.N)
 	for range b.N {

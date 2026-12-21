@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 
 	"cosmossdk.io/log/v2"
 	"github.com/cosmos/cosmos-sdk/client"
@@ -15,7 +16,7 @@ import (
 	"github.com/productscience/inference/stream"
 )
 
-// registerStreamPublisher adds the stream listener to the streaming manager when [stream] enabled is true; the socket server starts in RegisterNodeService.
+// registerStreamPublisher adds the stream listener to the streaming manager when [stream] enabled is true; the socket server starts in RegisterNodeService, which the SDK calls only when the REST API or gRPC is enabled, so that configuration is refused.
 // See stream/README.md.
 func (app *App) registerStreamPublisher(logger log.Logger, appOpts servertypes.AppOptions) error {
 	config, err := stream.ConfigFromOptions(appOpts)
@@ -29,12 +30,40 @@ func (app *App) registerStreamPublisher(logger log.Logger, appOpts servertypes.A
 	if home == "" {
 		return errors.New("[stream] enabled needs the home directory option for the socket path")
 	}
-	app.streamRing = stream.NewRing(config.RingBlocks)
+	if err := checkStreamStarts(appOpts); err != nil {
+		return err
+	}
+	ring, err := stream.NewRing(config.RingBlocks)
+	if err != nil {
+		return err
+	}
+	app.streamRing = ring
 	app.streamServer = stream.NewServer(app.streamRing, stream.SocketPath(home), logger)
 	manager := app.StreamingManager()
 	manager.ABCIListeners = append(manager.ABCIListeners, stream.NewListener(app.streamRing, version.Version))
 	app.SetStreamingManager(manager)
 	app.CommitMultiStore().AddListeners(app.persistentStoreKeys())
+	return nil
+}
+
+const (
+	appOptionAPIEnable  = "api.enable"
+	appOptionGRPCEnable = "grpc.enable"
+)
+
+// checkStreamStarts refuses [stream] enabled when neither the REST API nor gRPC is enabled: the SDK registers the node service, which starts the socket, only when one of them is.
+func checkStreamStarts(appOpts servertypes.AppOptions) error {
+	defaults := serverconfig.DefaultConfig()
+	apiEnabled, grpcEnabled := defaults.API.Enable, defaults.GRPC.Enable
+	if value := appOpts.Get(appOptionAPIEnable); value != nil {
+		apiEnabled = cast.ToBool(value)
+	}
+	if value := appOpts.Get(appOptionGRPCEnable); value != nil {
+		grpcEnabled = cast.ToBool(value)
+	}
+	if !apiEnabled && !grpcEnabled {
+		return fmt.Errorf("[stream] enabled needs %s or %s to be true: the node starts the stream socket only with one of them", appOptionAPIEnable, appOptionGRPCEnable)
+	}
 	return nil
 }
 

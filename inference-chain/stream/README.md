@@ -24,7 +24,7 @@ The `[stream]` section of `app.toml`; it is written into a new home with the def
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `false` | Register the listener and start the socket. |
+| `enabled` | `false` | Register the listener and start the socket. The node starts the socket only when `api.enable` or `grpc.enable` is true (gRPC is on by default); with both off the node refuses to start. |
 | `ring-blocks` | `64` (`DefaultRingBlocks`) | Number of committed blocks kept in memory. It must be at least 1. |
 
 The section is `[stream]` and not `[streaming]`: the SDK treats every key under `[streaming]` as a go-plugin service and replaces the whole streaming manager when it finds one.

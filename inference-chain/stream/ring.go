@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/productscience/inference/stream/streamv1"
@@ -27,9 +28,12 @@ type Ring struct {
 	notify   chan struct{}
 }
 
-// NewRing returns a ring that holds the frames of at most capacity blocks.
-func NewRing(capacity int) *Ring {
-	return &Ring{capacity: capacity, notify: make(chan struct{}, 1)}
+// NewRing returns a ring that holds the frames of at most capacity blocks; a capacity below minimumRingBlocks is refused.
+func NewRing(capacity int) (*Ring, error) {
+	if capacity < minimumRingBlocks {
+		return nil, fmt.Errorf("ring capacity is %d, it must be at least %d", capacity, minimumRingBlocks)
+	}
+	return &Ring{capacity: capacity, notify: make(chan struct{}, 1)}, nil
 }
 
 // Push stores the frames of one block, evicting the oldest block when the ring is full, and wakes the reader.

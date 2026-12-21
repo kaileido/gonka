@@ -68,7 +68,7 @@ func nextFrames(t *testing.T, ring *Ring, cursor int64) []*streamv1.Frame {
 // 2. Read the frames back from the ring and compare the block frame with the request and response, including the marshalled finalize response, the transaction hashes and the raw transactions.
 // 3. The commit frame carries every write in order with its store, key, value and delete flag.
 func TestListenerFramesEqualWhatTheBlockProduced(t *testing.T) {
-	ring := NewRing(testRingBlocks)
+	ring := newTestRing(t, testRingBlocks)
 	listener := NewListener(ring, testAppVersion)
 	block := newTestBlock(7)
 	block.run(t, listener)
@@ -106,7 +106,7 @@ func TestListenerFramesEqualWhatTheBlockProduced(t *testing.T) {
 // 2. The frames in the ring still hold the original bytes, the transaction bytes included.
 // 3. Marshalling the arguments before and after the calls gives the same bytes, so the listener did not write to them.
 func TestListenerCopiesItsInputsAndLeavesThemUntouched(t *testing.T) {
-	ring := NewRing(testRingBlocks)
+	ring := newTestRing(t, testRingBlocks)
 	listener := NewListener(ring, testAppVersion)
 	block := newTestBlock(3)
 	requestBefore, err := block.request.Marshal()
@@ -148,7 +148,7 @@ func TestListenerCopiesItsInputsAndLeavesThemUntouched(t *testing.T) {
 // 2. Each leaves one gap frame for its own height, with the reason, and no writes.
 // 3. A normal block after them is framed as usual: a stale block frame is never reused.
 func TestListenerRecordsAGapWhenTheBlockFrameIsMissing(t *testing.T) {
-	ring := NewRing(testRingBlocks)
+	ring := newTestRing(t, testRingBlocks)
 	listener := NewListener(ring, testAppVersion)
 
 	require.NoError(t, listener.ListenCommit(commitContext(5), abci.ResponseCommit{}, newTestBlock(5).pairs))
@@ -170,7 +170,7 @@ func TestListenerRecordsAGapWhenTheBlockFrameIsMissing(t *testing.T) {
 // 2. Every call returns, which is the proof that nothing waits for a reader.
 // 3. The ring holds the newest blocks only; a reader at height 1 gets one gap that covers every dropped height and then the oldest held block.
 func TestListenerOverflowWithoutAReaderDropsAndNeverBlocks(t *testing.T) {
-	ring := NewRing(testRingBlocks)
+	ring := newTestRing(t, testRingBlocks)
 	listener := NewListener(ring, testAppVersion)
 	total := int64(3 * testRingBlocks)
 	for height := int64(1); height <= total; height++ {

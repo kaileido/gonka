@@ -131,7 +131,7 @@ func (m *BlockFrame) GetTxs() [][]byte {
 	return nil
 }
 
-// CommitFrame carries the store writes the block committed, in write order.
+// CommitFrame carries the store writes the block committed, grouped by store name and in write order within a store.
 type CommitFrame struct {
 	Height int64         `protobuf:"varint,1,opt,name=height,proto3" json:"height,omitempty"`
 	Writes []*StoreWrite `protobuf:"bytes,2,rep,name=writes,proto3" json:"writes,omitempty"`

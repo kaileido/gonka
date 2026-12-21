@@ -97,7 +97,7 @@ func readHeights(t *testing.T, connection net.Conn, frameCount int) (heights []i
 // 3. A block committed after the reader connected arrives live.
 func TestServerResumesFromAHeldHeightAndThenFollowsLive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks * 2)
+		ring := newTestRing(t, testRingBlocks*2)
 		listener := NewListener(ring, testAppVersion)
 		pushBlocks(t, listener, 1, 5)
 		pipes, stop := serveInBubble(t, ring)
@@ -121,7 +121,7 @@ func TestServerResumesFromAHeldHeightAndThenFollowsLive(t *testing.T) {
 // 2. The first frame is a gap for heights 2 and 3 and after it come the held blocks from height 4 on.
 func TestServerAnswersAResumeFromADroppedHeightWithAGap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		listener := NewListener(ring, testAppVersion)
 		pushBlocks(t, listener, 1, 3+testRingBlocks)
 		pipes, stop := serveInBubble(t, ring)
@@ -144,7 +144,7 @@ func TestServerAnswersAResumeFromADroppedHeightWithAGap(t *testing.T) {
 // 4. After the next write has stalled for the write timeout the server drops the reader, which then sees its connection closed.
 func TestSlowReaderNeverBlocksCommitAndIsDroppedAfterTheWriteTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		listener := NewListener(ring, testAppVersion)
 		pipes, stop := serveInBubble(t, ring)
 		stalled := pipes.dial(t, ResumeFromOldest)
@@ -170,7 +170,7 @@ func TestSlowReaderNeverBlocksCommitAndIsDroppedAfterTheWriteTimeout(t *testing.
 // 2. A block that arrives afterwards is still delivered: the resume request deadline does not outlive the request.
 func TestIdleReaderStaysConnectedPastTheResumeRequestTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		listener := NewListener(ring, testAppVersion)
 		pipes, stop := serveInBubble(t, ring)
 		reader := pipes.dial(t, ResumeFromOldest)
@@ -191,7 +191,7 @@ func TestIdleReaderStaysConnectedPastTheResumeRequestTimeout(t *testing.T) {
 // 2. Close returns at once: it closes the connection instead of waiting for the write timeout.
 func TestCloseDoesNotWaitForAStalledReader(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		pushBlocks(t, NewListener(ring, testAppVersion), 1, 2)
 		pipes, stop := serveInBubble(t, ring)
 		stalled := pipes.dial(t, ResumeFromOldest)
@@ -210,7 +210,7 @@ func TestCloseDoesNotWaitForAStalledReader(t *testing.T) {
 // 2. Every Commit returns and a reader that connects afterwards starts with a gap and then the newest blocks.
 func TestAbsentReaderNeverBlocksCommit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		listener := NewListener(ring, testAppVersion)
 		pipes, stop := serveInBubble(t, ring)
 
@@ -232,7 +232,7 @@ func TestAbsentReaderNeverBlocksCommit(t *testing.T) {
 // 2. The server frees the single reader slot: a second reader connects and receives the same ring content.
 func TestServerAcceptsANewReaderAfterTheFirstLeaves(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ring := NewRing(testRingBlocks)
+		ring := newTestRing(t, testRingBlocks)
 		listener := NewListener(ring, testAppVersion)
 		pushBlocks(t, listener, 1, 2)
 		pipes, stop := serveInBubble(t, ring)
@@ -270,7 +270,7 @@ func TestServerStartReplacesAStaleSocketAndCloseRemovesIt(t *testing.T) {
 	require.NoError(t, stale.Close())
 	require.FileExists(t, path)
 
-	ring := NewRing(testRingBlocks)
+	ring := newTestRing(t, testRingBlocks)
 	pushBlocks(t, NewListener(ring, testAppVersion), 1, 1)
 	server := NewServer(ring, path, log.NewNopLogger())
 	require.NoError(t, server.Start())
@@ -297,7 +297,7 @@ func TestServerStartRefusesToReplaceARegularFile(t *testing.T) {
 	path := filepath.Join(shortSocketDir(t), SocketFileName)
 	require.NoError(t, os.WriteFile(path, []byte("keep"), 0o600))
 
-	server := NewServer(NewRing(testRingBlocks), path, log.NewNopLogger())
+	server := NewServer(newTestRing(t, testRingBlocks), path, log.NewNopLogger())
 	require.ErrorContains(t, server.Start(), "is not a socket")
 	content, err := os.ReadFile(path)
 	require.NoError(t, err)

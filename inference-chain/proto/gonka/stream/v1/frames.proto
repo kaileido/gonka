@@ -21,7 +21,7 @@ message BlockFrame {
   repeated bytes txs = 8;
 }
 
-// CommitFrame carries the store writes the block committed, in write order.
+// CommitFrame carries the store writes the block committed, grouped by store name and in write order within a store.
 message CommitFrame {
   int64 height = 1;
   repeated StoreWrite writes = 2;

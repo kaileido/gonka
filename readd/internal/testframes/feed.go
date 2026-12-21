@@ -40,7 +40,10 @@ func StartNode(t testing.TB) *NodeSide {
 	if err != nil {
 		t.Fatalf("listen on %s: %v", path, err)
 	}
-	ring := stream.NewRing(RingBlocks)
+	ring, err := stream.NewRing(RingBlocks)
+	if err != nil {
+		t.Fatalf("make the ring: %v", err)
+	}
 	server := stream.NewServer(ring, path, log.NewNopLogger())
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Close)
