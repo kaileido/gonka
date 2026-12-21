@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +32,10 @@ func TestNew_WithoutACommitSourceV2AnswersNotReady(t *testing.T) {
 
 		assert.Equal(t, http.StatusServiceUnavailable, recorder.Code, path)
 		assert.Equal(t, "application/problem+json", recorder.Header().Get(echo.HeaderContentType), path)
-		assert.Contains(t, recorder.Body.String(), "https://gonka.ai/errors/not_ready", path)
+		var problem map[string]any
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem), path)
+		assert.Equal(t, "about:blank", problem["type"], path)
+		assert.Equal(t, "not_ready", problem["code"], path)
 	}
 	assert.Equal(t, http.StatusOK, serve(srv, http.MethodGet, "/v1/status", "").Code)
 }

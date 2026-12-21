@@ -56,10 +56,38 @@ func TestErrorHandlerMapsErrorsToProblems(t *testing.T) {
 			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem))
 			assert.Equal(t, c.wantStatus, recorder.Code)
 			assert.Equal(t, c.wantStatus, problem.Status)
-			assert.Equal(t, ProblemTypePrefix+c.wantCode, problem.Type)
+			assert.Equal(t, ProblemType, problem.Type)
+			assert.Equal(t, c.wantCode, problem.Code)
+			assert.Equal(t, http.StatusText(c.wantStatus), problem.Title)
 			assert.Equal(t, c.wantDetail, problem.Detail)
 			assert.NotContains(t, recorder.Body.String(), "10.0.0.7")
 			assert.Equal(t, c.wantCode == CodeBusy, recorder.Header().Get(echo.HeaderRetryAfter) == retryAfterSeconds)
+		})
+	}
+}
+
+// Test flow:
+//  1. Return a handler failure and an HTTP error from a /v2 handler.
+//  2. Decode each answer into a plain map.
+//  3. Expect type about:blank, the code of the error in the code member and the HTTP status phrase as the title.
+func TestErrorHandlerAnswersAboutBlankWithACodeMember(t *testing.T) {
+	cases := []struct {
+		name     string
+		err      error
+		wantCode string
+	}{
+		{"handler failure", NewFailure(http.StatusServiceUnavailable, CodeNotReady, "no committed height"), "not_ready"},
+		{"http error", echo.NewHTTPError(http.StatusBadRequest, "bad"), "invalid_argument"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			recorder, _ := serveError(t, "/v2/x", c.err)
+
+			var body map[string]any
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+			assert.Equal(t, "about:blank", body["type"])
+			assert.Equal(t, c.wantCode, body["code"])
+			assert.Equal(t, http.StatusText(recorder.Code), body["title"])
 		})
 	}
 }

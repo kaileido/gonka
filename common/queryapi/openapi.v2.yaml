@@ -247,10 +247,11 @@ components:
     Uint64: { type: integer, format: int64, minimum: 0 }
     Problem:
       type: object
-      required: [type, title, status]
+      required: [type, title, status, code]
       properties:
-        type: { type: string, description: "https://gonka.ai/errors/<code>; codes: not_found, invalid_argument, not_ready, upstream_unavailable, busy, too_large." }
-        title: { type: string }
+        type: { type: string, enum: ["about:blank"], description: "about:blank, RFC 9457 section 4.2.1; the code member says what went wrong." }
+        title: { type: string, description: "The HTTP status phrase." }
+        code: { type: string, enum: [not_found, invalid_argument, not_ready, upstream_unavailable, busy, too_large] }
         status: { type: integer }
         detail: { type: string }
         height: { $ref: "#/components/schemas/Int64" }

@@ -121,7 +121,8 @@ func TestV2ResponsesConformToTheSpec(t *testing.T) {
 				assert.Equal(t, problemContent, recorder.Header().Get(echo.HeaderContentType))
 				var problem map[string]any
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem))
-				assert.Equal(t, problemTypeBase+c.wantProblem, problem["type"])
+				assert.Equal(t, problemType, problem["type"])
+				assert.Equal(t, c.wantProblem, problem["code"])
 			} else {
 				assert.NotEmpty(t, recorder.Header().Get(headerETag))
 				assert.Equal(t, "1000", recorder.Header().Get(headerBlockHeight))
@@ -150,7 +151,8 @@ func TestV2AnswersNotReadyBeforeTheFirstCommitAndWithoutACommitSource(t *testing
 			require.Equal(t, http.StatusServiceUnavailable, recorder.Code, name+" "+target)
 			var problem map[string]any
 			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem))
-			assert.Equal(t, problemTypeBase+"not_ready", problem["type"], name+" "+target)
+			assert.Equal(t, problemType, problem["type"], name+" "+target)
+			assert.Equal(t, "not_ready", problem["code"], name+" "+target)
 			assert.NotEmpty(t, problem["detail"])
 			requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
 		}

@@ -19,10 +19,10 @@ const PathPrefix = "/v2/"
 // MIMEProblem is the content type of an error answer, RFC 9457.
 const MIMEProblem = "application/problem+json"
 
-// ProblemTypePrefix starts the type URI of every problem.
-const ProblemTypePrefix = "https://gonka.ai/errors/"
+// ProblemType is the type of every problem, RFC 9457 section 4.2.1; the code member says what went wrong.
+const ProblemType = "about:blank"
 
-// The codes of a problem, the last path element of its type.
+// The codes of a problem, its code member.
 const (
 	CodeNotFound            = "not_found"
 	CodeInvalidArgument     = "invalid_argument"
@@ -52,6 +52,7 @@ type Problem struct {
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	Status int    `json:"status"`
+	Code   string `json:"code"`
 	Detail string `json:"detail,omitempty"`
 	Height int64  `json:"height,omitempty"`
 }
@@ -114,9 +115,10 @@ func problemOf(err error) *Failure {
 
 func writeProblem(ctx echo.Context, failure *Failure) error {
 	body, err := v1compat.Encode(Problem{
-		Type:   ProblemTypePrefix + failure.Code,
+		Type:   ProblemType,
 		Title:  http.StatusText(failure.Status),
 		Status: failure.Status,
+		Code:   failure.Code,
 		Detail: failure.Detail,
 		Height: failure.Height,
 	})

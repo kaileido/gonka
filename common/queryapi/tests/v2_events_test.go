@@ -299,7 +299,10 @@ func TestV2EventsRefuseStreamsBeyondTheLimitWithBusy(t *testing.T) {
 
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	assert.Equal(t, "1", recorder.Header().Get("Retry-After"))
-	assert.Contains(t, recorder.Body.String(), problemTypeBase+"busy")
+	var problem map[string]any
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem))
+	assert.Equal(t, problemType, problem["type"])
+	assert.Equal(t, "busy", problem["code"])
 	requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
 }
 

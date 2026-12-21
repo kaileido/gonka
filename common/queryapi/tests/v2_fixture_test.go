@@ -20,11 +20,11 @@ import (
 )
 
 const (
-	v2Origin        = "http://localhost:18080"
-	v2SpecPath      = "../openapi.v2.yaml"
-	v2WaitBound     = 5 * time.Second
-	problemContent  = v2api.MIMEProblem
-	problemTypeBase = v2api.ProblemTypePrefix
+	v2Origin       = "http://localhost:18080"
+	v2SpecPath     = "../openapi.v2.yaml"
+	v2WaitBound    = 5 * time.Second
+	problemContent = v2api.MIMEProblem
+	problemType    = v2api.ProblemType
 )
 
 // v2Fixture is the /v2 routes over the same fake chain and document handlers the /v1 store tests use.
