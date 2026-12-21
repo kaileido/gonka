@@ -17,11 +17,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cosmos/cosmos-sdk/x/feegrant"
+
 	"github.com/productscience/inference/stream"
 
+	"readd/bootstrap"
 	"readd/broker"
 	"readd/grpcapi"
+	"readd/index"
 	"readd/ingest"
+	"readd/nodeclient"
 	"readd/rpccompat"
 	"readd/sse"
 	"readd/store"
@@ -58,8 +63,8 @@ func parseFlags(arguments []string) (config, error) {
 	flags.StringVar(&cfg.socket, "socket", "", "stream socket path; overrides the one derived from --home")
 	flags.StringVar(&cfg.dataDir, "data-dir", "", "readd store directory; overrides the one derived from --home")
 	flags.StringVar(&cfg.httpListen, "http-listen", defaultHTTPListen, "address of the SSE, /websocket and block cache HTTP server")
-	flags.StringVar(&cfg.grpcListen, "grpc-listen", defaultGRPCListen, "address of the gRPC Stream server")
-	flags.StringVar(&cfg.nodeRPC, "node-rpc", defaultNodeRPC, "CometBFT RPC the cache forwards everything it does not hold to")
+	flags.StringVar(&cfg.grpcListen, "grpc-listen", defaultGRPCListen, "address of the gRPC Stream and Query server")
+	flags.StringVar(&cfg.nodeRPC, "node-rpc", defaultNodeRPC, "CometBFT RPC the cache forwards everything it does not hold to and the indexes are bootstrapped from")
 	flags.Int64Var(&cfg.retentionHeights, "retention-heights", store.DefaultRetentionHeights, "heights that keep their header and finalize record")
 	flags.Int64Var(&cfg.changesetRetentionHeights, "changeset-retention-heights", store.DefaultChangesetRetentionHeights, "heights that keep their store writes")
 	flags.StringVar(&cfg.websocketEventTypes, "websocket-event-types", strings.Join(rpccompat.DefaultEventTypes, ","), "event types the /websocket subscription serves, comma separated")
@@ -104,7 +109,12 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("parse --node-rpc: %w", err)
 	}
-	heldStore, err := store.Open(cfg.dataDir, store.Options{RetentionHeights: cfg.retentionHeights, ChangesetRetentionHeights: cfg.changesetRetentionHeights})
+	node, err := nodeclient.New(cfg.nodeRPC)
+	if err != nil {
+		return err
+	}
+	indexSources := []bootstrap.Source{bootstrap.Feegrant}
+	heldStore, err := store.Open(cfg.dataDir, store.Options{RetentionHeights: cfg.retentionHeights, ChangesetRetentionHeights: cfg.changesetRetentionHeights, Indexes: indexDefinitions(indexSources), Logger: logger})
 	if err != nil {
 		return err
 	}
@@ -136,6 +146,8 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		return fmt.Errorf("listen for gRPC: %w", err)
 	}
 	grpcServer := grpcapi.NewServer(&grpcapi.Service{Broker: hub})
+	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore})
+	bootstrapper := &bootstrap.Bootstrapper{Store: heldStore, Node: node, Clock: realClock{}, Sources: indexSources, RetryDelay: bootstrap.DefaultRetryDelay, Logger: logger}
 	httpServer := &http.Server{Addr: cfg.httpListen, Handler: mux, ReadHeaderTimeout: headerTimeout, BaseContext: func(net.Listener) context.Context { return ctx }}
 	errs := make(chan error, serverCount)
 	readerDone := make(chan struct{})
@@ -147,6 +159,12 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		close(readerDone)
 	}()
 
+	bootstrapDone := make(chan struct{})
+	go func() {
+		_ = bootstrapper.Run(ctx) // returns only when ctx ends
+		close(bootstrapDone)
+	}()
+
 	err = <-errs
 	cancel()
 	grpcServer.Stop()
@@ -154,5 +172,14 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	defer cancelShutdown()
 	_ = httpServer.Shutdown(shutdownContext)
 	<-readerDone
+	<-bootstrapDone
 	return err
+}
+
+func indexDefinitions(sources []bootstrap.Source) []index.Definition {
+	definitions := make([]index.Definition, 0, len(sources))
+	for _, source := range sources {
+		definitions = append(definitions, source.Definition)
+	}
+	return definitions
 }

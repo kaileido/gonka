@@ -1,0 +1,256 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/cockroachdb/pebble/vfs"
+	"github.com/stretchr/testify/require"
+
+	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
+	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
+	sdkquery "github.com/cosmos/cosmos-sdk/types/query"
+	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
+	"github.com/cosmos/cosmos-sdk/x/feegrant"
+
+	"github.com/productscience/inference/stream/streamv1"
+
+	"readd/index"
+	"readd/internal/nodefixtures"
+	"readd/store"
+)
+
+// fakeNode answers the bootstrap's queries from grant writes; accounts and grants page one at a time.
+type fakeNode struct {
+	t        *testing.T
+	height   int64
+	accounts []*codectypes.Any
+	grants   map[string][]*feegrant.Grant
+	// onQuery runs before each answer; its error is the answer.
+	onQuery func(path string) error
+}
+
+func newFakeNode(t *testing.T, height int64, writes ...*streamv1.StoreWrite) *fakeNode {
+	t.Helper()
+	node := &fakeNode{t: t, height: height, grants: map[string][]*feegrant.Grant{}, onQuery: func(string) error { return nil }}
+	for _, write := range writes {
+		grant := &feegrant.Grant{}
+		require.NoError(t, grant.Unmarshal(write.Value))
+		if node.grants[grant.Grantee] == nil {
+			account, err := codectypes.NewAnyWithValue(&authtypes.BaseAccount{Address: grant.Grantee})
+			require.NoError(t, err)
+			node.accounts = append(node.accounts, account)
+		}
+		node.grants[grant.Grantee] = append(node.grants[grant.Grantee], grant)
+	}
+	return node
+}
+
+func (node *fakeNode) Height(context.Context) (int64, error) { return node.height, nil }
+
+func page(total int, request *sdkquery.PageRequest) (int, *sdkquery.PageResponse) {
+	position := 0
+	if len(request.Key) > 0 {
+		position = int(request.Key[0])
+	}
+	response := &sdkquery.PageResponse{}
+	if position+1 < total {
+		response.NextKey = []byte{byte(position + 1)}
+	}
+	return position, response
+}
+
+func (node *fakeNode) Query(_ context.Context, path string, request []byte, height int64) ([]byte, error) {
+	require.Equal(node.t, node.height, height)
+	if err := node.onQuery(path); err != nil {
+		return nil, err
+	}
+	switch path {
+	case nodeInfoPath:
+		return (&cmtservice.GetNodeInfoResponse{ApplicationVersion: &cmtservice.VersionInfo{CosmosSdkVersion: "v0.53.3-ps23"}}).Marshal()
+	case accountsPath:
+		query := &authtypes.QueryAccountsRequest{}
+		require.NoError(node.t, query.Unmarshal(request))
+		position, pagination := page(len(node.accounts), query.Pagination)
+		return (&authtypes.QueryAccountsResponse{Accounts: node.accounts[position : position+1], Pagination: pagination}).Marshal()
+	case allowancesPath:
+		query := &feegrant.QueryAllowancesRequest{}
+		require.NoError(node.t, query.Unmarshal(request))
+		grants := node.grants[query.Grantee]
+		position, pagination := page(len(grants), query.Pagination)
+		return (&feegrant.QueryAllowancesResponse{Allowances: grants[position:min(position+1, len(grants))], Pagination: pagination}).Marshal()
+	default:
+		return nil, errors.New("unexpected query " + path)
+	}
+}
+
+func newBootstrapper(t *testing.T, node Node) *Bootstrapper {
+	t.Helper()
+	held, err := store.Open("db", store.Options{FS: vfs.NewMem(), Indexes: []index.Definition{index.Feegrant}, Logger: slog.New(slog.DiscardHandler)})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, held.Close()) })
+	return &Bootstrapper{Store: held, Node: node, Sources: []Source{Feegrant}, RetryDelay: time.Minute, Logger: slog.New(slog.DiscardHandler)}
+}
+
+func writeHeight(t *testing.T, held *store.Store, height int64, writes ...*streamv1.StoreWrite) {
+	t.Helper()
+	require.NoError(t, held.WriteBlock(&streamv1.BlockFrame{Height: height}, &streamv1.CommitFrame{Height: height, Writes: writes}))
+}
+
+// requireIndex expects the feegrant index at height to hold the granter entries of the given writes.
+func requireIndex(t *testing.T, held *store.Store, height int64, writes ...*streamv1.StoreWrite) {
+	t.Helper()
+	view, err := held.View(index.Feegrant.Name)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, view.Close()) }()
+	require.Equal(t, height, view.Height)
+	require.Equal(t, store.DialectFiltered, view.Dialect)
+	var want []string
+	for _, write := range writes {
+		ops, err := index.Feegrant.Ops(write)
+		require.NoError(t, err)
+		want = append(want, string(ops[1].Key)+"="+string(ops[1].Value))
+	}
+	slices.Sort(want)
+	iterator, err := view.Iterator(index.FeegrantGranterPrefix, []byte("ix/feegrant/granter0"))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, iterator.Close()) }()
+	var got []string
+	for valid := iterator.First(); valid; valid = iterator.Next() {
+		got = append(got, string(iterator.Key())+"="+string(iterator.Value()))
+	}
+	require.Equal(t, want, got)
+}
+
+// Test flow:
+// 1. The node holds two sampled grants at height 20, which is ahead of the store's height 18.
+// 2. While the accounts are crawled, readd writes heights 19 to 22: 19 and 20 are already in what the node holds, 21 adds a grant and 22 deletes one.
+// 3. Expect the index at height 22 with the crawled and replayed grants and without the deleted one.
+func TestBootstrapReplaysWritesThatLandDuringTheCrawl(t *testing.T) {
+	sample := nodefixtures.Feegrants(t)
+	node := newFakeNode(t, 20, sample[0], sample[1])
+	bootstrapper := newBootstrapper(t, node)
+	writeHeight(t, bootstrapper.Store, 18)
+	written := false
+	node.onQuery = func(path string) error {
+		if path == accountsPath && !written {
+			written = true
+			writeHeight(t, bootstrapper.Store, 19, sample[2])
+			writeHeight(t, bootstrapper.Store, 20)
+			writeHeight(t, bootstrapper.Store, 21, sample[3])
+			writeHeight(t, bootstrapper.Store, 22, &streamv1.StoreWrite{Store: sample[0].Store, Key: sample[0].Key, Delete: true})
+		}
+		return nil
+	}
+
+	require.NoError(t, bootstrapper.ensure(t.Context(), Feegrant))
+
+	requireIndex(t, bootstrapper.Store, 22, sample[1], sample[3])
+}
+
+// Test flow:
+// 1. Fail the crawl after its first page was seeded, as a pruned height would, and expect the index not ready.
+// 2. Let the node drop that first grant and bootstrap again.
+// 3. Expect only the grants the node still holds, at the node's height.
+func TestBootstrapStartsOverAfterAFailedCrawl(t *testing.T) {
+	sample := nodefixtures.Feegrants(t)
+	node := newFakeNode(t, 20, sample[0], sample[3])
+	bootstrapper := newBootstrapper(t, node)
+	pages := 0
+	node.onQuery = func(path string) error {
+		if path == accountsPath {
+			if pages++; pages == 2 {
+				return errors.New("height 20 has been pruned")
+			}
+		}
+		return nil
+	}
+	require.ErrorContains(t, bootstrapper.ensure(t.Context(), Feegrant), "pruned")
+	_, err := bootstrapper.Store.View(index.Feegrant.Name)
+	require.ErrorIs(t, err, store.ErrIndexNotReady)
+
+	*node = *newFakeNode(t, 25, sample[3])
+	require.NoError(t, bootstrapper.ensure(t.Context(), Feegrant))
+
+	requireIndex(t, bootstrapper.Store, 25, sample[3])
+}
+
+// Test flow:
+// 1. The node lists an account of a type the crawl does not know.
+// 2. Bootstrap.
+// 3. Expect an error naming the type and the index not ready.
+func TestBootstrapFailsOnAnUnknownAccountType(t *testing.T) {
+	node := newFakeNode(t, 20, nodefixtures.Feegrants(t)[0])
+	node.accounts[0].TypeUrl = "/example.NewAccount"
+	bootstrapper := newBootstrapper(t, node)
+
+	require.ErrorContains(t, bootstrapper.ensure(t.Context(), Feegrant), "/example.NewAccount")
+
+	_, err := bootstrapper.Store.View(index.Feegrant.Name)
+	require.ErrorIs(t, err, store.ErrIndexNotReady)
+}
+
+type manualClock struct {
+	waits chan time.Duration
+	fire  chan time.Time
+}
+
+func (clock manualClock) After(delay time.Duration) <-chan time.Time {
+	clock.waits <- delay
+	return clock.fire
+}
+
+// finishedHandler signals each finished bootstrap, which the bootstrapper logs after its marker is written.
+type finishedHandler struct {
+	slog.Handler
+	finished chan struct{}
+}
+
+func (finishedHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (handler finishedHandler) Handle(_ context.Context, record slog.Record) error {
+	if record.Message == "index bootstrap finished" {
+		handler.finished <- struct{}{}
+	}
+	return nil
+}
+
+// Test flow:
+// 1. Run the bootstrapper on a manual clock against a node that fails twice.
+// 2. Fire each wait, then write a gap that makes the finished index stale and fire again.
+// 3. Expect the retry delay to double, the index to be bootstrapped, and to be bootstrapped again after the gap.
+func TestRunRetriesAndBootstrapsAgainAfterAGap(t *testing.T) {
+	node := newFakeNode(t, 20, nodefixtures.Feegrants(t)[0])
+	bootstrapper := newBootstrapper(t, node)
+	clock := manualClock{waits: make(chan time.Duration), fire: make(chan time.Time)}
+	bootstrapper.Clock = clock
+	failures, finished := 2, make(chan struct{}, 2)
+	bootstrapper.Logger = slog.New(finishedHandler{slog.DiscardHandler, finished})
+	node.onQuery = func(path string) error {
+		if path == nodeInfoPath && failures > 0 {
+			failures--
+			return errors.New("node is down")
+		}
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- bootstrapper.Run(ctx) }()
+
+	require.Equal(t, time.Minute, <-clock.waits)
+	clock.fire <- time.Time{}
+	require.Equal(t, 2*time.Minute, <-clock.waits)
+	clock.fire <- time.Time{}
+	<-finished
+	require.NoError(t, bootstrapper.Store.WriteGap(&streamv1.GapFrame{FromHeight: 21, ToHeight: 30}))
+	require.Equal(t, time.Minute, <-clock.waits)
+	node.height = 31
+	clock.fire <- time.Time{}
+	<-finished
+	cancel()
+	require.ErrorIs(t, <-done, context.Canceled)
+}

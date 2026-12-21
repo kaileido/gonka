@@ -6,11 +6,15 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
+	"sync"
 
 	"github.com/cockroachdb/pebble"
 	"github.com/cockroachdb/pebble/vfs"
 
 	"github.com/productscience/inference/stream/streamv1"
+
+	"readd/index"
 )
 
 // DefaultRetentionHeights is how many heights keep their header and finalize record.
@@ -36,6 +40,9 @@ type Options struct {
 	FS                        vfs.FS
 	RetentionHeights          int64
 	ChangesetRetentionHeights int64
+	// Indexes are the secondary indexes kept up with the written frames.
+	Indexes []index.Definition
+	Logger  *slog.Logger
 }
 
 // Entry is what the store holds for one height: a block with its changeset, or a gap that covers the height.
@@ -50,6 +57,11 @@ type Store struct {
 	db                        *pebble.DB
 	retentionHeights          int64
 	changesetRetentionHeights int64
+	indexes                   []index.Definition
+	logger                    *slog.Logger
+	invalidated               chan struct{}
+	// mu orders the frame writes against the completion of an index bootstrap.
+	mu sync.Mutex
 }
 
 // Open opens or creates the database at path.
@@ -61,12 +73,18 @@ func Open(path string, options Options) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open pebble at %s: %w", path, err)
 	}
-	store := &Store{db: db, retentionHeights: options.RetentionHeights, changesetRetentionHeights: options.ChangesetRetentionHeights}
+	store := &Store{db: db, retentionHeights: options.RetentionHeights, changesetRetentionHeights: options.ChangesetRetentionHeights, indexes: options.Indexes, logger: options.Logger, invalidated: make(chan struct{}, 1)}
+	if store.logger == nil {
+		store.logger = slog.Default()
+	}
 	if store.retentionHeights == 0 {
 		store.retentionHeights = DefaultRetentionHeights
 	}
 	if store.changesetRetentionHeights == 0 {
 		store.changesetRetentionHeights = DefaultChangesetRetentionHeights
+	}
+	if err := store.checkIndexes(); err != nil {
+		return nil, errors.Join(err, db.Close())
 	}
 	return store, nil
 }
@@ -113,6 +131,8 @@ func (store *Store) WriteBlock(block *streamv1.BlockFrame, commit *streamv1.Comm
 	header.FinalizeResponse = nil
 	header.Txs = nil
 	body := &streamv1.BlockFrame{Height: block.Height, FinalizeResponse: block.FinalizeResponse, Txs: block.Txs}
+	store.mu.Lock()
+	defer store.mu.Unlock()
 	batch := store.db.NewBatch()
 	defer func() { _ = batch.Close() }()
 	if err := setMessage(batch, heightKey(headerPrefix, block.Height), &header); err != nil {
@@ -124,6 +144,9 @@ func (store *Store) WriteBlock(block *streamv1.BlockFrame, commit *streamv1.Comm
 	if err := setMessage(batch, heightKey(changesetPrefix, block.Height), commit); err != nil {
 		return err
 	}
+	if err := store.indexCommit(batch, commit); err != nil {
+		return err
+	}
 	if err := store.prune(batch, block.Height); err != nil {
 		return err
 	}
@@ -132,9 +155,14 @@ func (store *Store) WriteBlock(block *streamv1.BlockFrame, commit *streamv1.Comm
 
 // WriteGap stores a gap frame under its first height.
 func (store *Store) WriteGap(gap *streamv1.GapFrame) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
 	batch := store.db.NewBatch()
 	defer func() { _ = batch.Close() }()
 	if err := setMessage(batch, heightKey(gapPrefix, gap.FromHeight), gap); err != nil {
+		return err
+	}
+	if err := store.indexGap(batch, gap); err != nil {
 		return err
 	}
 	return batch.Commit(pebble.Sync)
