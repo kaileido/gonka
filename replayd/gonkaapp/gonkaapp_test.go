@@ -6,17 +6,13 @@ import (
 )
 
 // Test flow:
-// 1. Set each environment switch that changes consensus behaviour, one at a time.
+// 1. Set the environment switch that changes consensus behaviour.
 // 2. Open refuses before building the app and the error names the variable.
-func TestOpenRefusesConsensusEnvSwitches(t *testing.T) {
-	for _, name := range []string{envTestNet, envExitAfterOne} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(name, "true")
-			_, err := Open(Options{Home: t.TempDir(), ChainID: "test-chain"})
-			if err == nil || !strings.Contains(err.Error(), name) {
-				t.Fatalf("want an error naming %s, got %v", name, err)
-			}
-		})
+func TestOpenRefusesConsensusEnvSwitch(t *testing.T) {
+	t.Setenv(envTestNet, "true")
+	_, err := Open(Options{Home: t.TempDir(), ChainID: "test-chain"})
+	if err == nil || !strings.Contains(err.Error(), envTestNet) {
+		t.Fatalf("want an error naming %s, got %v", envTestNet, err)
 	}
 }
 
@@ -33,7 +29,7 @@ func TestOpenBuildsAppOnEmptyHome(t *testing.T) {
 	if height, _ := app.LastCommit(); height != 0 {
 		t.Fatalf("want height 0, got %d", height)
 	}
-	keys := persistentStoreKeys(app.app)
+	keys := app.app.PersistentStoreKeys()
 	if len(keys) == 0 {
 		t.Fatal("the app has no persistent store")
 	}

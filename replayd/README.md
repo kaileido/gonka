@@ -1,6 +1,6 @@
 # replayd
 
-`replayd` proves that a candidate build of the gonka app produces the same state as a reference build, height by height. It links the app of `inference-chain` as a library, feeds it recorded blocks in-process (no p2p, no CometBFT node) and compares what the app produces. The reasoning behind the design is in [`proposals/replayd/README.md`](../proposals/replayd/README.md).
+`replayd` checks that the gonka app linked into it reproduces the recorded chain height by height, and compares two copies of that app. It links the app of `inference-chain` as a library, feeds it recorded blocks in-process (no p2p, no CometBFT node) and compares what the app produces. Both copies run the code of the one binary, so a code change shows up as a `ChainMismatchError` against the recorded chain, which writes no divergence bundle; the pairwise comparison reports differences between the two homes, such as a different restored state or a non-deterministic result. The reasoning behind the design is in [`proposals/replayd/README.md`](../proposals/replayd/README.md).
 
 Readers: engineers who change `inference-chain` and need to show that a refactor does not change state.
 
@@ -42,7 +42,7 @@ A home that already holds committed state is not restored again, and `lines.json
 A run with zero divergences and no chain mismatch shows that, for the replayed heights, both builds produced the same app hash, tx results, events, validator updates, consensus param updates and store writes, and that the reference matched the chain. It does not show:
 
 - **Proposal handling and the mempool.** `PrepareProposal`, `ProcessProposal` and `CheckTx` are not driven, only `FinalizeBlock` and `Commit`. Gonka has a custom `PrepareProposal` (`inference-chain/app/group_gas_proposal.go`), so a change there, or to ante handlers that only run in `CheckTx`, is invisible. Vote extensions are not driven either; no extension handler is registered in `inference-chain/app` today.
-- **Node configuration.** `app.toml` and `config.toml` are not read. The app is built with the node's base-app options (`server.DefaultBaseappOptions`) from a fixed option set: the home, the chain ID, the default pruning strategy and the no-op mempool. A setting that only a node's configuration file changes is not exercised.
+- **Node configuration.** `app.toml` and `config.toml` are not read. The app is built with the node's base-app options (`server.DefaultBaseappOptions`) from a fixed option set: the home, the chain ID, the default pruning strategy, the no-op mempool, the IAVL fast node and cache size settings, and `[stream] enabled`. A setting that only a node's configuration file changes is not exercised.
 - **Snapshot restore.** Both homes restore the same snapshot with the same code, so a restore bug that both share shows up only as a chain mismatch.
 - **Other machines.** Both apps run in one process on one machine with one Go toolchain. A difference between architectures, between toolchains, or between this build and the deployed binary is not seen, and the two apps share process-wide state such as the SDK config and the denom registry.
 - **Heights and messages that were not replayed.** Only the messages that occur in the replayed heights are exercised; use `msgindex.json` to choose heights. Messages inside `MsgExec` are not indexed.

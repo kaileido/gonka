@@ -5,15 +5,12 @@ import (
 
 	cmtcfg "github.com/cometbft/cometbft/config"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
-	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/productscience/inference/app"
 	"github.com/productscience/inference/stream"
 )
 
 const (
-	CoinType = 1200
-
 	// The RPC limits below are the CometBFT fork's defaults, written out so that a fork bump cannot change the limits of homes created later; each comment gives the reason to keep the value.
 	// Stays under a 1024 file-descriptor limit with room for p2p connections and databases.
 	rpcMaxOpenConnections = 900
@@ -27,23 +24,6 @@ const (
 	rpcMaxConcurrentHeavyRequests = 8
 	rpcHeavyRequestTimeout        = 10 * time.Second
 )
-
-func initSDKConfig() {
-	// Set prefixes
-	accountPubKeyPrefix := app.AccountAddressPrefix + "pub"
-	validatorAddressPrefix := app.AccountAddressPrefix + "valoper"
-	validatorPubKeyPrefix := app.AccountAddressPrefix + "valoperpub"
-	consNodeAddressPrefix := app.AccountAddressPrefix + "valcons"
-	consNodePubKeyPrefix := app.AccountAddressPrefix + "valconspub"
-
-	// Set and seal config
-	config := sdk.GetConfig()
-	config.SetCoinType(CoinType) // TODO: change to custom coin type
-	config.SetBech32PrefixForAccount(app.AccountAddressPrefix, accountPubKeyPrefix)
-	config.SetBech32PrefixForValidator(validatorAddressPrefix, validatorPubKeyPrefix)
-	config.SetBech32PrefixForConsensusNode(consNodeAddressPrefix, consNodePubKeyPrefix)
-	config.Seal()
-}
 
 // initCometBFTConfig helps to override default CometBFT Config values.
 // return cmtcfg.DefaultConfig if no custom configuration is required for the application.

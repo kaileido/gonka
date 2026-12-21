@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"cosmossdk.io/log/v2"
 	abci "github.com/cometbft/cometbft/abci/types"
+	cmtcfg "github.com/cometbft/cometbft/config"
 	cmtcrypto "github.com/cometbft/cometbft/crypto/encoding"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	cmttypes "github.com/cometbft/cometbft/types"
@@ -28,18 +28,15 @@ import (
 	"replayd/msgindex"
 )
 
+// envTestNet is the environment switch that changes what the app computes; a replay must run without it.
+// pruningStrategy is the node default; noMempool selects the no-op mempool, which a replay never fills.
+// streamEnabledOption is the app.toml key [stream] enabled.
 const (
-	dataDirName = "data"
-	appDBName   = "application"
-	// Environment switches that change what the app computes; a replay must run without them.
-	envTestNet      = "IS_TEST_NET"
-	envExitAfterOne = "INFERENCE_EXIT_AFTER_ONE_BLOCK"
-	// pruningStrategy is the node default; noMempool selects the no-op mempool, which a replay never fills.
-	pruningStrategy = "default"
-	noMempool       = -1
-	// coinType is CoinType of inference-chain/cmd/inferenced/cmd/config.go; importing that package would add the node CLI's dependencies to this module.
-	coinType = 1200
-	// streamEnabledOption is the app.toml key [stream] enabled.
+	appDBName           = "application"
+	snapshotsDirName    = "snapshots"
+	envTestNet          = "IS_TEST_NET"
+	pruningStrategy     = "default"
+	noMempool           = -1
 	streamEnabledOption = "stream.enabled"
 )
 
@@ -68,30 +65,13 @@ type appOptions map[string]any
 
 func (options appOptions) Get(key string) any { return options[key] }
 
-var configureAddressesOnce sync.Once
-
-// configureAddresses sets the process-wide bech32 prefixes and coin type as initSDKConfig in inference-chain/cmd/inferenced/cmd/config.go does.
-func configureAddresses() {
-	configureAddressesOnce.Do(func() {
-		prefix := inferenceapp.AccountAddressPrefix
-		config := sdk.GetConfig()
-		config.SetCoinType(coinType)
-		config.SetBech32PrefixForAccount(prefix, prefix+"pub")
-		config.SetBech32PrefixForValidator(prefix+"valoper", prefix+"valoperpub")
-		config.SetBech32PrefixForConsensusNode(prefix+"valcons", prefix+"valconspub")
-		config.Seal()
-	})
-}
-
 // Open builds the app on Home/data/application.db, loading the latest committed version.
 func Open(options Options) (*App, error) {
-	configureAddresses()
-	for _, name := range []string{envTestNet, envExitAfterOne} {
-		if os.Getenv(name) != "" {
-			return nil, fmt.Errorf("%s is set; it changes consensus behaviour, unset it for a replay", name)
-		}
+	inferenceapp.ConfigureSDK()
+	if os.Getenv(envTestNet) != "" {
+		return nil, fmt.Errorf("%s is set; it changes consensus behaviour, unset it for a replay", envTestNet)
 	}
-	dataDir := filepath.Join(options.Home, dataDirName)
+	dataDir := filepath.Join(options.Home, cmtcfg.DefaultDataDir)
 	if err := os.MkdirAll(dataDir, layout.DirPerm); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dataDir, err)
 	}
@@ -122,22 +102,16 @@ func Open(options Options) (*App, error) {
 	manager.ABCIListeners = append(manager.ABCIListeners, options.ExtraListeners...)
 	manager.ABCIListeners = append(manager.ABCIListeners, listener)
 	built.SetStreamingManager(manager)
-	built.CommitMultiStore().AddListeners(persistentStoreKeys(built))
+	built.CommitMultiStore().AddListeners(built.PersistentStoreKeys())
 	return &App{app: built, db: db, listener: listener, chainID: options.ChainID}, nil
 }
 
-// persistentStoreKeys lists the keys of the stores whose writes are part of the committed state; the listener hook captures nothing from a store without a listener.
-func persistentStoreKeys(built *inferenceapp.App) []storetypes.StoreKey {
-	var keys []storetypes.StoreKey
-	for _, key := range built.GetStoreKeys() {
-		if _, persistent := key.(*storetypes.KVStoreKey); persistent {
-			keys = append(keys, key)
-		}
-	}
-	return keys
+// SnapshotsDir returns the directory of the local snapshots of the app at home.
+func SnapshotsDir(home string) string {
+	return filepath.Join(home, cmtcfg.DefaultDataDir, snapshotsDirName)
 }
 
-// RestoreSnapshot restores the local snapshot at height and format from Home/data/snapshots into the empty app.
+// RestoreSnapshot restores the local snapshot at height and format from SnapshotsDir(Home) into the empty app.
 func (gonka *App) RestoreSnapshot(height uint64, format uint32) error {
 	manager := gonka.app.SnapshotManager()
 	if manager == nil {

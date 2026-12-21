@@ -42,7 +42,7 @@ func (app *App) registerStreamPublisher(logger log.Logger, appOpts servertypes.A
 	manager := app.StreamingManager()
 	manager.ABCIListeners = append(manager.ABCIListeners, stream.NewListener(app.streamRing, version.Version))
 	app.SetStreamingManager(manager)
-	app.CommitMultiStore().AddListeners(app.persistentStoreKeys())
+	app.CommitMultiStore().AddListeners(app.PersistentStoreKeys())
 	return nil
 }
 
@@ -67,8 +67,8 @@ func checkStreamStarts(appOpts servertypes.AppOptions) error {
 	return nil
 }
 
-// persistentStoreKeys lists the keys of the stores whose writes are committed state; a store without a listener reports no writes.
-func (app *App) persistentStoreKeys() []storetypes.StoreKey {
+// PersistentStoreKeys lists the keys of the stores whose writes are committed state; a store without a listener reports no writes.
+func (app *App) PersistentStoreKeys() []storetypes.StoreKey {
 	var keys []storetypes.StoreKey
 	for _, key := range app.GetStoreKeys() {
 		if _, persistent := key.(*storetypes.KVStoreKey); persistent {

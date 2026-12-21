@@ -100,7 +100,7 @@ func openSource(values *flagValues) (source.BlockSource, func() error, error) {
 
 // openHome opens an app at home, first copying the snapshots into a fresh home, and restores the snapshot when the app is empty.
 func openHome(values *flagValues, home string) (*gonkaapp.App, error) {
-	homeSnapshots := filepath.Join(home, "data", "snapshots")
+	homeSnapshots := gonkaapp.SnapshotsDir(home)
 	if _, statErr := os.Stat(homeSnapshots); values.snapshotsDir != "" && errors.Is(statErr, os.ErrNotExist) {
 		if err := copySnapshots(values.snapshotsDir, homeSnapshots); err != nil {
 			return nil, err
