@@ -139,13 +139,12 @@ func TestSubscribeBelowTheHeldHistoryNamesTheOldestHeight(t *testing.T) {
 		err = hub.Subscribe(t.Context(), &streamv1.SubscribeRequest{FromHeight: 7, Topics: []streamv1.Topic{topic}}, send)
 		require.ErrorAs(t, err, &notHeld, topic.String())
 		require.Equal(t, int64(9), notHeld.Oldest, topic.String())
-		require.ErrorAs(t, hub.Check(&streamv1.SubscribeRequest{FromHeight: 7, Topics: []streamv1.Topic{topic}}), &notHeld, topic.String())
 	}
 }
 
 // Test flow:
 // 1. Hold heights 1, 2 and 5 to 8 and a gap for 3 and 4.
-// 2. Subscribe and Check with a from_height of -5 return ErrNegativeFromHeight and send nothing, instead of replaying from the gap.
+// 2. Subscribe with a from_height of -5 returns ErrNegativeFromHeight and sends nothing, instead of replaying from the gap.
 func TestNegativeFromHeightIsRefused(t *testing.T) {
 	heldStore := testframes.OpenStore(t, 100, 100)
 	hub := broker.New(heldStore)
@@ -162,13 +161,12 @@ func TestNegativeFromHeightIsRefused(t *testing.T) {
 	})
 	require.ErrorIs(t, err, broker.ErrNegativeFromHeight)
 	require.Zero(t, sent)
-	require.ErrorIs(t, hub.Check(request), broker.ErrNegativeFromHeight)
 }
 
 // Test flow:
 // 1. Start MaxSubscribers subscriptions on a store that holds height 1.
-// 2. One more Subscribe and Check return ErrTooManySubscribers.
-// 3. After the subscriptions end, Check accepts a request again.
+// 2. One more Subscribe returns ErrTooManySubscribers before it calls its acceptance callback.
+// 3. After the subscriptions end, a Subscribe is accepted again.
 func TestSubscribersOverTheLimitAreRefused(t *testing.T) {
 	heldStore := testframes.OpenStore(t, 100, 100)
 	hub := broker.New(heldStore)
@@ -176,12 +174,14 @@ func TestSubscribersOverTheLimitAreRefused(t *testing.T) {
 	release := testframes.HoldSubscribers(t, hub, 1)
 	request := &streamv1.SubscribeRequest{FromHeight: 1, Topics: []streamv1.Topic{streamv1.Topic_HEIGHTS}}
 
-	err := hub.Subscribe(t.Context(), request, func([]*streamv1.StreamEvent) error { return nil })
+	send := func([]*streamv1.StreamEvent) error { return nil }
+	err := hub.SubscribeAccepted(t.Context(), request, func() { t.Fatal("a refused subscription was accepted") }, send)
 	require.ErrorIs(t, err, broker.ErrTooManySubscribers)
-	require.ErrorIs(t, hub.Check(request), broker.ErrTooManySubscribers)
 
 	release()
-	require.NoError(t, hub.Check(request))
+	ctx, cancel := context.WithCancel(t.Context())
+	err = hub.SubscribeAccepted(ctx, request, cancel, send)
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 // Test flow:

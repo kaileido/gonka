@@ -51,30 +51,16 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		http.Error(writer, "streaming is not supported", http.StatusInternalServerError)
 		return
 	}
-	var notHeld *broker.NotHeldError
-	err = handler.Broker.Check(subscribe)
-	switch {
-	case errors.As(err, &notHeld):
-		writer.Header().Set("Content-Type", "application/json")
-		writer.WriteHeader(http.StatusGone)
-		_ = json.NewEncoder(writer).Encode(GoneBody{OldestHeight: notHeld.Oldest})
-		return
-	case errors.Is(err, broker.ErrNegativeFromHeight):
-		http.Error(writer, err.Error(), http.StatusBadRequest)
-		return
-	case errors.Is(err, broker.ErrTooManySubscribers):
-		http.Error(writer, err.Error(), http.StatusServiceUnavailable)
-		return
-	case err != nil:
-		http.Error(writer, err.Error(), http.StatusInternalServerError)
-		return
+	started := false
+	accepted := func() {
+		started = true
+		writer.Header().Set("Content-Type", "text/event-stream")
+		writer.Header().Set("Cache-Control", "no-cache")
+		writer.WriteHeader(http.StatusOK)
+		flusher.Flush()
 	}
-	writer.Header().Set("Content-Type", "text/event-stream")
-	writer.Header().Set("Cache-Control", "no-cache")
-	writer.WriteHeader(http.StatusOK)
-	flusher.Flush()
 	marshaler := jsonpb.Marshaler{EmitDefaults: true, OrigName: true}
-	_ = handler.Broker.Subscribe(request.Context(), subscribe, func(events []*streamv1.StreamEvent) error {
+	err = handler.Broker.SubscribeAccepted(request.Context(), subscribe, accepted, func(events []*streamv1.StreamEvent) error {
 		for index, event := range events {
 			body, err := marshaler.MarshalToString(event)
 			if err != nil {
@@ -92,6 +78,26 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		flusher.Flush()
 		return nil
 	})
+	if !started {
+		refuse(writer, err)
+	}
+}
+
+// refuse answers a request that Subscribe turned away before it sent anything.
+func refuse(writer http.ResponseWriter, err error) {
+	var notHeld *broker.NotHeldError
+	switch {
+	case errors.As(err, &notHeld):
+		writer.Header().Set("Content-Type", "application/json")
+		writer.WriteHeader(http.StatusGone)
+		_ = json.NewEncoder(writer).Encode(GoneBody{OldestHeight: notHeld.Oldest})
+	case errors.Is(err, broker.ErrNegativeFromHeight):
+		http.Error(writer, err.Error(), http.StatusBadRequest)
+	case errors.Is(err, broker.ErrTooManySubscribers):
+		http.Error(writer, err.Error(), http.StatusServiceUnavailable)
+	default:
+		http.Error(writer, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 // resumeHeight is the id of the last event of a batch: a client that resumes after it has received every event of that height, or the whole gap.

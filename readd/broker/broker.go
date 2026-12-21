@@ -104,6 +104,12 @@ const LiveCatchUpHeights = 32
 
 // Subscribe calls send with the events one stored entry produced, from request.FromHeight on and then live, until ctx ends, send fails or the subscriber falls behind.
 func (broker *Broker) Subscribe(ctx context.Context, request *streamv1.SubscribeRequest, send func([]*streamv1.StreamEvent) error) error {
+	return broker.SubscribeAccepted(ctx, request, func() {}, send)
+}
+
+// SubscribeAccepted is Subscribe that calls accepted once the request is valid, a subscriber slot is held and the history it starts from is held, before the first send.
+// An error returned before accepted ran means nothing was sent, and a NotHeldError names the oldest held height.
+func (broker *Broker) SubscribeAccepted(ctx context.Context, request *streamv1.SubscribeRequest, accepted func(), send func([]*streamv1.StreamEvent) error) error {
 	if err := validate(request); err != nil {
 		return err
 	}
@@ -120,6 +126,7 @@ func (broker *Broker) Subscribe(ctx context.Context, request *streamv1.Subscribe
 	if err := broker.checkHeld(from, cursor, filter); err != nil {
 		return err
 	}
+	accepted()
 	last := from - 1
 	for cursor-last > LiveCatchUpHeights {
 		if last, err = broker.replay(ctx, last+1, cursor, filter, send); err != nil {
@@ -185,24 +192,6 @@ func (broker *Broker) replay(ctx context.Context, first, last int64, filter deri
 		height = covered + 1
 	}
 	return covered, nil
-}
-
-// Check reports whether Subscribe would accept the request now: the request is valid, a subscriber slot is free and the history it starts from is still held, with a NotHeldError that names the oldest held height when it is not.
-func (broker *Broker) Check(request *streamv1.SubscribeRequest) error {
-	if err := validate(request); err != nil {
-		return err
-	}
-	broker.mutex.Lock()
-	full := broker.active >= MaxSubscribers
-	broker.mutex.Unlock()
-	if full {
-		return ErrTooManySubscribers
-	}
-	cursor, err := broker.store.Cursor()
-	if err != nil {
-		return err
-	}
-	return broker.checkHeld(startHeight(request, cursor), cursor, derive.NewFilter(request))
 }
 
 func validate(request *streamv1.SubscribeRequest) error {
