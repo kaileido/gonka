@@ -8,10 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
-	"strconv"
-	"sync"
 
 	"cosmossdk.io/collections"
 	"cosmossdk.io/core/appmodule"
@@ -51,7 +48,6 @@ var (
 	_ module.AppModuleBasic      = (*AppModule)(nil)
 	_ module.AppModuleSimulation = (*AppModule)(nil)
 	_ module.HasGenesis          = (*AppModule)(nil)
-	_ module.HasInvariants       = (*AppModule)(nil)
 	_ module.HasConsensusVersion = (*AppModule)(nil)
 
 	_ appmodule.AppModule       = (*AppModule)(nil)
@@ -62,12 +58,6 @@ var (
 const (
 	defaultInferencePruningThreshold = 4
 	defaultPocPruningThreshold       = 4
-	envExitAfterOneBlock             = "INFERENCE_EXIT_AFTER_ONE_BLOCK"
-)
-
-var (
-	exitAfterOneBlockOnce sync.Once
-	exitAfterBlockHeight  int64
 )
 
 // ----------------------------------------------------------------------------
@@ -161,9 +151,6 @@ func (am AppModule) RegisterServices(cfg module.Configurator) {
 	types.RegisterQueryServer(cfg.QueryServer(), am.keeper)
 }
 
-// RegisterInvariants registers the invariants of the module. If an invariant deviates from its predicted value, the InvariantRegistry triggers appropriate logic (most often the chain will be halted)
-func (am AppModule) RegisterInvariants(_ sdk.InvariantRegistry) {}
-
 // InitGenesis performs the module's genesis initialization. It returns no validator updates.
 func (am AppModule) InitGenesis(ctx sdk.Context, cdc codec.JSONCodec, gs json.RawMessage) {
 	var genState types.GenesisState
@@ -187,21 +174,6 @@ func (AppModule) ConsensusVersion() uint64 { return 16 }
 
 // BeginBlock contains the logic that is automatically triggered at the beginning of each block.
 func (am AppModule) BeginBlock(ctx context.Context) error {
-	sdkCtx := sdk.UnwrapSDKContext(ctx)
-	height := sdkCtx.BlockHeight()
-
-	// Exit after one block is committed and computed (for debugging: set INFERENCE_EXIT_AFTER_ONE_BLOCK=1).
-	// We exit at the start of the next block's BeginBlock, so the previous block has already been committed.
-	if v := os.Getenv(envExitAfterOneBlock); v != "" {
-		if on, _ := strconv.ParseBool(v); on {
-			exitAfterOneBlockOnce.Do(func() { exitAfterBlockHeight = height + 1 })
-			if height == exitAfterBlockHeight {
-				sdkCtx.Logger().Info("Exiting after one block committed (INFERENCE_EXIT_AFTER_ONE_BLOCK)", "height", height)
-				os.Exit(0)
-			}
-		}
-	}
-
 	// Precompute SPRT values for the block
 	err := am.keeper.PrecomputeSPRTValues(ctx)
 	// We continue if there is something wrong with SPRT. Invalidation will effectively be turned off, but

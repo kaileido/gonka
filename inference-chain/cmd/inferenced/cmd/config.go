@@ -64,10 +64,6 @@ func initCometBFTConfig() *cmtcfg.Config {
 	// its file; set rpc.max_subscriptions_per_client there too.
 	cfg.RPC.MaxSubscriptionsPerClient = 10
 
-	// these values put a higher strain on node memory
-	// cfg.P2P.MaxNumInboundPeers = 100
-	// cfg.P2P.MaxNumOutboundPeers = 40
-
 	return cfg
 }
 
