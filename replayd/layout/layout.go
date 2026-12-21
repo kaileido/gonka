@@ -1,21 +1,26 @@
 // Package layout owns the names and permissions of the files that a replay writes.
 package layout
 
-const (
-	// LinesFile holds one JSON line per replayed height.
-	LinesFile = "lines.jsonl"
-	// MessageIndexFile maps message type URLs to heights.
-	MessageIndexFile = "msgindex.json"
-	// DivergenceDir holds one directory per divergent height.
-	DivergenceDir = "divergence"
-	// ReportFile is the report inside a divergence directory.
-	ReportFile = "report.json"
+// LinesFile holds one JSON line per replayed height.
+const LinesFile = "lines.jsonl"
 
-	// ReferenceSide and CandidateSide name the two apps in file names and in the divergence report.
+// MessageIndexFile maps message type URLs to heights.
+const MessageIndexFile = "msgindex.json"
+
+// DivergenceDir holds one directory per divergent height.
+const DivergenceDir = "divergence"
+
+// ReportFile is the report inside a divergence directory.
+const ReportFile = "report.json"
+
+// ReferenceSide and CandidateSide name the two apps in file names and in the divergence report.
+const (
 	ReferenceSide = "reference"
 	CandidateSide = "candidate"
+)
 
-	// DirPerm and FilePerm are the permissions of the directories and files that a replay creates.
+// DirPerm and FilePerm are the permissions of the directories and files that a replay creates.
+const (
 	DirPerm  = 0o755
 	FilePerm = 0o644
 )

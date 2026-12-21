@@ -31,17 +31,17 @@ import (
 	"replayd/compare"
 )
 
+// The bank store's keys in the application database start with bankStorePrefix, and IAVL keeps its fast-node index under the next byte fastNodeKeyPrefix.
 const (
-	senderCount     = 2
-	sendersBalance  = 1_000_000_000
-	sendAmount      = 1_000
-	sendGasLimit    = 200_000
-	sendFeeAmount   = 5_000_000
-	firstSendHeight = 2
-	lastSendHeight  = 5
-	blockInterval   = 5 * time.Second
-	valueFlipMask   = 0xFF
-	// The bank store's keys in the application database start with bankStorePrefix, and IAVL keeps its fast-node index under the next byte fastNodeKeyPrefix.
+	senderCount       = 2
+	sendersBalance    = 1_000_000_000
+	sendAmount        = 1_000
+	sendGasLimit      = 200_000
+	sendFeeAmount     = 5_000_000
+	firstSendHeight   = 2
+	lastSendHeight    = 5
+	blockInterval     = 5 * time.Second
+	valueFlipMask     = 0xFF
 	bankStorePrefix   = "s/k:bank/"
 	fastNodeKeyPrefix = 'f'
 )

@@ -13,8 +13,8 @@ import (
 	inferencemodule "github.com/productscience/inference/x/inference/module"
 )
 
+// The test chain has no participants, so it can run only a few dozen blocks before its first epoch transition fails.
 const (
-	// The test chain has no participants, so it can run only a few dozen blocks before its first epoch transition fails.
 	maxBenchmarkBlocks = 40
 	percentile99       = 0.99
 )

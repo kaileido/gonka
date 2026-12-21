@@ -21,11 +21,13 @@ import (
 	"replayd/source/store"
 )
 
+// partialSuffix marks a snapshots copy that has not finished.
+const partialSuffix = ".partial"
+
 const (
 	defaultSnapshotFormat = 3
+	defaultInitialHeight  = 1
 	projectedHeights      = 200_000
-	// partialSuffix marks a snapshots copy that has not finished.
-	partialSuffix = ".partial"
 )
 
 type flagValues struct {
@@ -58,7 +60,7 @@ func parseFlags(args []string) (*flagValues, error) {
 	flags.Uint64Var(&values.snapshotHeight, "snapshot-height", 0, "height of the snapshot to restore; replay starts at the next height")
 	flags.UintVar(&values.snapshotFormat, "snapshot-format", defaultSnapshotFormat, "format of the snapshot to restore")
 	flags.StringVar(&values.chainID, "chain-id", "", "chain ID")
-	flags.Int64Var(&values.initialHeight, "initial-height", 1, "initial height of the chain")
+	flags.Int64Var(&values.initialHeight, "initial-height", defaultInitialHeight, "initial height of the chain")
 	flags.Int64Var(&values.count, "count", 0, "number of heights to replay")
 	flags.StringVar(&values.out, "out", "", "output directory for "+layout.LinesFile+", "+layout.MessageIndexFile+" and "+layout.DivergenceDir+"/; a run that finds earlier output continues it")
 	flags.StringVar(&values.rpcURL, "rpc", "", "CometBFT RPC URL used as the block source")

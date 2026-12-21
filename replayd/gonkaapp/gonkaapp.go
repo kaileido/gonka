@@ -41,16 +41,16 @@ const (
 )
 
 // Options selects the home directory, chain ID and storage settings of one app instance; the zero storage settings are goleveldb, fast node on and no IAVL node cache.
+// StreamEnabled switches on the stream publisher of the app, as [stream] enabled does in app.toml; its socket is never started.
+// ExtraListeners run after the stream listener and before the capture listener.
 type Options struct {
 	Home                string
 	ChainID             string
 	DBBackend           dbm.BackendType
 	IAVLDisableFastNode bool
 	IAVLCacheSize       int
-	// StreamEnabled switches on the stream publisher of the app, as [stream] enabled does in app.toml; its socket is never started.
-	StreamEnabled bool
-	// ExtraListeners run after the stream listener and before the capture listener.
-	ExtraListeners []storetypes.ABCIListener
+	StreamEnabled       bool
+	ExtraListeners      []storetypes.ABCIListener
 }
 
 // App is one in-process gonka app with a changeset listener attached.

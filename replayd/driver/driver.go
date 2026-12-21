@@ -38,6 +38,8 @@ type App interface {
 }
 
 // Config describes one replay of Count heights starting at StartHeight.
+// Lines receives one JSON line per replayed height, and OutDir receives divergence/<height>/ on the first divergence.
+// Index and Decode, when both are set, record the message types of each block.
 type Config struct {
 	Source        source.BlockSource
 	Reference     App
@@ -45,13 +47,10 @@ type Config struct {
 	InitialHeight int64
 	StartHeight   int64
 	Count         int64
-	// Lines receives one JSON line per replayed height.
-	Lines io.Writer
-	// OutDir receives divergence/<height>/ on the first divergence.
-	OutDir string
-	// Index and Decode, when both are set, record the message types of each block.
-	Index  *msgindex.Index
-	Decode msgindex.Decoder
+	Lines         io.Writer
+	OutDir        string
+	Index         *msgindex.Index
+	Decode        msgindex.Decoder
 }
 
 // Divergence is the first height at which the candidate differs from the reference.
