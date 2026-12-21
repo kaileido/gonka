@@ -120,9 +120,6 @@ func (k Keeper) removeFromExpirationIndex(ctx sdk.Context, deadlineBlockHeight i
 const defaultMaxExpiredRequestsPerBlock uint32 = 200
 const defaultMaxCompletedPostProcessRetriesPerBlock uint32 = 100
 
-var maxExpiredRequestsPerBlock = defaultMaxExpiredRequestsPerBlock
-var maxCompletedPostProcessRetriesPerBlock = defaultMaxCompletedPostProcessRetriesPerBlock
-
 // ProcessThresholdSigningDeadlines processes expired threshold signing requests efficiently using expiration index
 func (k Keeper) ProcessThresholdSigningDeadlines(ctx sdk.Context) error {
 	currentBlockHeight := ctx.BlockHeight()
@@ -133,7 +130,7 @@ func (k Keeper) ProcessThresholdSigningDeadlines(ctx sdk.Context) error {
 
 	iterator := expirationStore.Iterator(nil, nil)
 
-	maxToProcess := maxExpiredRequestsPerBlock
+	maxToProcess := k.limits.MaxExpiredRequests
 	if maxToProcess == 0 {
 		maxToProcess = defaultMaxExpiredRequestsPerBlock
 	}
@@ -265,7 +262,7 @@ func (k Keeper) ProcessCompletedPostProcessRetries(ctx sdk.Context) error {
 
 	iterator := retryStore.Iterator(nil, nil)
 
-	maxToProcess := maxCompletedPostProcessRetriesPerBlock
+	maxToProcess := k.limits.MaxCompletedPostProcessRetries
 	if maxToProcess == 0 {
 		maxToProcess = defaultMaxCompletedPostProcessRetriesPerBlock
 	}
