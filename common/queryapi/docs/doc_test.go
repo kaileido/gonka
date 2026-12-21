@@ -94,7 +94,7 @@ func TestServe_SendsTheStoredBytesWithETagAndHeight(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, recorder.Code)
 	assert.Equal(t, doc.V1, recorder.Body.Bytes())
-	assert.Equal(t, doc.ETag, recorder.Header().Get("ETag"))
+	assert.Equal(t, "W/"+doc.ETag, recorder.Header().Get("ETag"))
 	assert.Equal(t, strconv.FormatInt(doc.Height, 10), recorder.Header().Get(docs.HeaderBlockHeight))
 	assert.Equal(t, echo.MIMEApplicationJSON, recorder.Header().Get(echo.HeaderContentType))
 	assert.Empty(t, recorder.Header().Get(echo.HeaderContentEncoding))
@@ -116,12 +116,48 @@ func TestServe_AnswersNotModifiedForAMatchingETag(t *testing.T) {
 		recorder := serveDoc(t, doc, "/doc", map[string]string{"If-None-Match": value})
 		assert.Equal(t, http.StatusNotModified, recorder.Code, name)
 		assert.Empty(t, recorder.Body.Bytes(), name)
-		assert.Equal(t, doc.ETag, recorder.Header().Get("ETag"), name)
+		assert.Equal(t, "W/"+doc.ETag, recorder.Header().Get("ETag"), name)
 	}
 
 	other := serveDoc(t, doc, "/doc", map[string]string{"If-None-Match": `"other"`})
 	assert.Equal(t, http.StatusOK, other.Code)
 	assert.Equal(t, doc.V1, other.Body.Bytes())
+}
+
+// Test flow:
+//  1. Fetch one document gzip-encoded and plain.
+//  2. Expect the same weak ETag on both, since the two bodies are different bytes of one representation.
+func TestServe_SendsAWeakETagForGzipAndPlainBodies(t *testing.T) {
+	doc := newSampleDoc(t, 1, sampleBody{Name: "x"})
+
+	gzipped := serveDoc(t, doc, "/doc", map[string]string{"Accept-Encoding": "gzip"})
+	plain := serveDoc(t, doc, "/doc", nil)
+
+	assert.Equal(t, "gzip", gzipped.Header().Get(echo.HeaderContentEncoding))
+	assert.Empty(t, plain.Header().Get(echo.HeaderContentEncoding))
+	assert.Equal(t, "W/"+doc.ETag, gzipped.Header().Get("ETag"))
+	assert.Equal(t, gzipped.Header().Get("ETag"), plain.Header().Get("ETag"))
+}
+
+// Test flow:
+//  1. Send If-None-Match as the weak tag the server sends and as the bare tag, for a gzip and a plain request.
+//  2. Expect 304 with no body for all four.
+func TestServe_AnswersNotModifiedForTheWeakAndBareTagOnBothEncodings(t *testing.T) {
+	doc := newSampleDoc(t, 1, sampleBody{Name: "x"})
+	encodings := map[string]string{"gzip": "gzip", "plain": ""}
+	validators := map[string]string{"weak": "W/" + doc.ETag, "bare": doc.ETag}
+
+	for encodingName, acceptEncoding := range encodings {
+		for validatorName, validator := range validators {
+			headers := map[string]string{"If-None-Match": validator}
+			if acceptEncoding != "" {
+				headers["Accept-Encoding"] = acceptEncoding
+			}
+			recorder := serveDoc(t, doc, "/doc", headers)
+			assert.Equal(t, http.StatusNotModified, recorder.Code, encodingName+" "+validatorName)
+			assert.Empty(t, recorder.Body.Bytes(), encodingName+" "+validatorName)
+		}
+	}
 }
 
 // Test flow:

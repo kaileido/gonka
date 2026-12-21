@@ -22,10 +22,11 @@ const (
 )
 
 // Serve answers one request with a stored document: 304 for a matching If-None-Match, the gzip bytes when the client accepts them, the stored bytes otherwise.
+// The ETag is weak because the gzip, plain and indented bodies of one document are different bytes behind one validator.
 // ?pretty and a server in debug mode re-indent the stored bytes, so the body equals what v1compat.Write writes for the same value.
 func Serve(ctx echo.Context, doc *Doc) error {
 	header := ctx.Response().Header()
-	header.Set(headerETag, doc.ETag)
+	header.Set(headerETag, weakETagPrefix+doc.ETag)
 	header.Set(HeaderBlockHeight, strconv.FormatInt(doc.Height, 10))
 	header.Add(echo.HeaderVary, echo.HeaderAcceptEncoding)
 
