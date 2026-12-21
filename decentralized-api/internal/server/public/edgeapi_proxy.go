@@ -2,6 +2,7 @@ package public
 
 import (
 	"common/logging"
+	"common/queryapi/docs"
 	"common/queryapi/gen"
 	"common/queryapi/v2api"
 	"context"
@@ -22,13 +23,12 @@ const (
 	edgeAPIRequestTimeout     = 60 * time.Second
 	edgeAPIDialTimeout        = 5 * time.Second
 	edgeAPIIdleConnTimeout    = 90 * time.Second
-	edgeAPIEventsPath         = "/v2/events"
 	edgeAPIUnavailableMessage = "edge-api is unavailable"
 	edgeAPITimeoutMessage     = "edge-api did not answer in time"
 )
 
 // edgeAPIForwardedRequestHeaders are the only request headers sent on to edge-api; credentials and cookies mean nothing to it.
-var edgeAPIForwardedRequestHeaders = []string{"Accept", "Accept-Encoding", "Content-Type", "If-None-Match", "Last-Event-ID"}
+var edgeAPIForwardedRequestHeaders = []string{"Accept", "Accept-Encoding", "Content-Type", "If-None-Match", docs.HeaderLastEventID}
 
 // edgeAPIV2Paths are the /v2 routes dapi publishes for edge-api, as echo patterns; /v2/participants/:address stays dapi's own and /v2/poc/batches stays private.
 var edgeAPIV2Paths = []string{
@@ -46,7 +46,7 @@ var edgeAPIV2Paths = []string{
 	"/v2/bridge/addresses",
 	"/v2/bls/epochs/:id",
 	"/v2/bls/signatures/:id",
-	edgeAPIEventsPath,
+	v2api.EventsPath,
 }
 
 // edgeAPIProxy sends a request to edge-api and returns its status, headers and body unchanged.
@@ -89,7 +89,7 @@ func newEdgeAPIProxy(baseURL string, now func() time.Time) (*edgeAPIProxy, error
 // forward serves the request from edge-api; the event stream has no deadline and no write timeout.
 func (p *edgeAPIProxy) forward(c echo.Context) error {
 	request := c.Request()
-	if request.URL.Path == edgeAPIEventsPath {
+	if request.URL.Path == v2api.EventsPath {
 		// An error means the writer has no deadline to clear.
 		_ = http.NewResponseController(c.Response()).SetWriteDeadline(time.Time{})
 	} else {

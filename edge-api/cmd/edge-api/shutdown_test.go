@@ -195,7 +195,6 @@ func TestDrainAndShutdown_SecondSignalDuringShutdownForcesClose(t *testing.T) {
 		}, force)
 	}()
 
-	time.Sleep(50 * time.Millisecond)
 	force <- syscall.SIGTERM
 
 	select {

@@ -16,6 +16,9 @@ import (
 // PathPrefix is what every /v2 path starts with.
 const PathPrefix = "/v2/"
 
+// EventsPath is the one /v2 route that is a stream.
+const EventsPath = PathPrefix + "events"
+
 // MIMEProblem is the content type of an error answer, RFC 9457.
 const MIMEProblem = "application/problem+json"
 

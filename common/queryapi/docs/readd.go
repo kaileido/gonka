@@ -20,14 +20,12 @@ const SourceNameReadd = "readd"
 
 // The request: readd's SSE route, the topic that gives one event per height with the store prefixes it wrote, and from=0, which readd reads as the heights after the tip.
 const (
-	readdStreamPath   = "/stream/v1"
-	readdStreamQuery  = "topics=heights"
-	readdTipQuery     = "from=0"
-	lastEventIDHeader = "Last-Event-ID"
-	acceptHeader      = "Accept"
-	eventStreamType   = "text/event-stream"
-	schemeHTTP        = "http"
-	schemeHTTPS       = "https"
+	readdStreamPath  = "/stream/v1"
+	readdStreamQuery = "topics=heights"
+	readdTipQuery    = "from=0"
+	acceptHeader     = "Accept"
+	schemeHTTP       = "http"
+	schemeHTTPS      = "https"
 )
 
 // The SSE wire format: a data line carries the JSON of one event, a line that starts with a colon is a comment, and a blank line ends the frame.
@@ -203,9 +201,9 @@ func (s *ReaddSource) open(ctx context.Context, after int64) (*http.Response, er
 	if err != nil {
 		return nil, err
 	}
-	request.Header.Set(acceptHeader, eventStreamType)
+	request.Header.Set(acceptHeader, MIMEEventStream)
 	if after > 0 {
-		request.Header.Set(lastEventIDHeader, strconv.FormatInt(after, 10))
+		request.Header.Set(HeaderLastEventID, strconv.FormatInt(after, 10))
 	}
 	return s.client.Do(request)
 }

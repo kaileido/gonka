@@ -10,13 +10,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	commonobservability "common/observability"
+	"common/queryapi/v2api"
 )
 
 // unmatchedRoute labels requests no route claimed, so a raw URL never becomes a label value.
 const unmatchedRoute = "unmatched"
-
-// eventsRoute is the event stream; its duration is the life of a subscription, not a latency.
-const eventsRoute = "/v2/events"
 
 // durationBuckets are the histogram bucket bounds in seconds below the handler deadline, from a cache hit to a slow read.
 var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
@@ -134,7 +132,7 @@ func (m *Metrics) Middleware() echo.MiddlewareFunc {
 				// A returned error has no status until the error handler writes it.
 				c.Error(err)
 			}
-			if route != eventsRoute {
+			if route != v2api.EventsPath {
 				m.duration.WithLabelValues(route).Observe(m.now().Sub(start).Seconds())
 			}
 			m.requests.WithLabelValues(route, strconv.Itoa(c.Response().Status)).Inc()

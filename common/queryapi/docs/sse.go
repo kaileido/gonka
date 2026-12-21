@@ -7,10 +7,18 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/labstack/echo/v4"
 )
 
 // MIMEEventStream is the content type of a server-sent event stream.
 const MIMEEventStream = "text/event-stream"
+
+// HeaderLastEventID is the header an event-stream client resumes with.
+const HeaderLastEventID = "Last-Event-ID"
+
+// headerAccelBuffering tells nginx not to buffer a stream.
+const headerAccelBuffering = "X-Accel-Buffering"
 
 // heartbeatFrame is an SSE comment: clients ignore it, proxies see traffic.
 const heartbeatFrame = ": heartbeat\n\n"
@@ -20,9 +28,9 @@ const heartbeatFrame = ": heartbeat\n\n"
 func Stream(ctx context.Context, w http.ResponseWriter, subscription *Subscription, clock Clock) error {
 	defer subscription.Close()
 	header := w.Header()
-	header.Set("Content-Type", MIMEEventStream)
-	header.Set("Cache-Control", "no-cache")
-	header.Set("X-Accel-Buffering", "no")
+	header.Set(echo.HeaderContentType, MIMEEventStream)
+	header.Set(echo.HeaderCacheControl, "no-cache")
+	header.Set(headerAccelBuffering, "no")
 	w.WriteHeader(http.StatusOK)
 	controller := http.NewResponseController(w)
 	if err := controller.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {

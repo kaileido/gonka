@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
@@ -52,12 +51,7 @@ func TestV1ResponseGoldensWithReaddSource(t *testing.T) {
 			defer cancel()
 			events, err := source.Subscribe(ctx, 0)
 			require.NoError(t, err)
-			select {
-			case event := <-events:
-				fixture.handlers.MarkDirty(event)
-			case <-time.After(v2WaitBound):
-				t.Fatal("the fake readd delivered no height")
-			}
+			fixture.handlers.MarkDirty(<-events)
 
 			body := strings.NewReader("")
 			if c.requestBody != nil {

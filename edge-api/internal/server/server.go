@@ -143,15 +143,12 @@ func followCommits(commits <-chan docs.CommitEvent, documents *queryapi.Document
 	}
 }
 
-// eventsPath is the one route that is a stream: it has no handler deadline, and its writes carry their own deadlines.
-const eventsPath = "/v2/events"
-
 // handlerDeadlineMiddleware bounds the request context that handlers pass to chain reads.
 func handlerDeadlineMiddleware(now func() time.Time) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			req := c.Request()
-			if req.URL.Path == eventsPath {
+			if req.URL.Path == v2api.EventsPath {
 				return next(c)
 			}
 			ctx, cancel := context.WithDeadline(req.Context(), now().Add(handlerDeadline))

@@ -60,7 +60,7 @@ type fakeReaddTransport struct {
 func (f *fakeReaddTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.requests = append(f.requests, readdRequest{query: request.URL.RawQuery, lastEventID: request.Header.Get(lastEventIDHeader)})
+	f.requests = append(f.requests, readdRequest{query: request.URL.RawQuery, lastEventID: request.Header.Get(HeaderLastEventID)})
 	if len(f.script) == 0 {
 		return nil, errReaddDown
 	}

@@ -23,19 +23,29 @@ const sourceSilentLimit = time.Minute
 // Documents are keyed by the committed height, so at most this many heights of one kind are held.
 const heightDocumentKeys = 4
 
+// The limits of a read that builds a document once per height: the build, the wait of a caller, the concurrent builds and the callers queued behind them.
+const (
+	heightReadRetry      = time.Second
+	heightReadLoadLimit  = 10 * time.Second
+	heightReadCallerWait = 10 * time.Second
+	heightReadSlots      = 2
+	heightReadSlotWait   = 2 * time.Second
+	heightReadMaxWaiting = 2
+)
+
+// epochLatestRead is the read of the documents built once per height; epochNumberAtRead, the number of the current epoch, shares its limits.
 var (
 	epochLatestRead = sharedReadConfig{
 		fresh:      heightDocumentKeep,
 		usable:     heightDocumentKeep,
-		retry:      time.Second,
-		loadLimit:  10 * time.Second,
-		callerWait: 10 * time.Second,
-		slots:      2,
-		slotWait:   2 * time.Second,
-		maxWaiting: 2,
+		retry:      heightReadRetry,
+		loadLimit:  heightReadLoadLimit,
+		callerWait: heightReadCallerWait,
+		slots:      heightReadSlots,
+		slotWait:   heightReadSlotWait,
+		maxWaiting: heightReadMaxWaiting,
 		maxKeys:    heightDocumentKeys,
 	}
-	// A number of the current epoch is read once per height.
 	epochNumberAtRead = epochLatestRead
 )
 

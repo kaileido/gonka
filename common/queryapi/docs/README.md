@@ -39,7 +39,7 @@ The ETag is `"<kind>:<first 16 hex of sha256 of the body>"`. It does not contain
 
 ## Configuration
 
-`EDGE_API_COMMIT_SOURCE` selects the source: `comet-ws` (default), `readd` or `none`. `none` serves every route by reading the chain per request, exactly as before this package existed, and is the rollback switch. Any other value stops edge-api at start. The `comet-ws` source follows `CHAIN_RPC_URL` while the reads go to `CHAIN_GRPC_URL`, so both must point at the same node, and the `readd` source follows `READD_URL`, whose node must not be ahead of the `CHAIN_GRPC_URL` node; a height the reading node has not reached yet is refused. The variable is listed beside the other edge-api variables in `deploy/join/config.env.template`.
+`EDGE_API_COMMIT_SOURCE` selects the source: `comet-ws` (default), `readd` or `none`. `none` serves every route by reading the chain per request and is the rollback switch. Any other value stops edge-api at start. The `comet-ws` source follows `CHAIN_RPC_URL` while the reads go to `CHAIN_GRPC_URL`, so both must point at the same node, and the `readd` source follows `READD_URL`, whose node must not be ahead of the `CHAIN_GRPC_URL` node; a height the reading node has not reached yet is refused. The variable is listed beside the other edge-api variables in `deploy/join/config.env.template`.
 
 `READD_URL` is required when the source is `readd` and ignored otherwise. `EDGE_API_SHADOW_RATE` (default `0.01`, from 0 to 1) is the share of stream-served documents that are rebuilt and compared, and only the `readd` source uses it.
 

@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"common/queryapi/v2api"
 )
 
 // canonicalPublicReadOnlyRoutes is the public Tier A set always published by the
@@ -58,9 +60,7 @@ var canonicalReadOnlyRoutes = append(
 	canonicalOptionalReadOnlyRoutes...,
 )
 
-const proxyEventsPath = "/v2/events"
-
-// canonicalPublicV2Routes is the /v2 set the proxy publishes to edge-api besides proxyEventsPath (EDGE_API_V2_ROUTE_PATHS_DEFAULT).
+// canonicalPublicV2Routes is the /v2 set the proxy publishes to edge-api besides v2api.EventsPath (EDGE_API_V2_ROUTE_PATHS_DEFAULT).
 var canonicalPublicV2Routes = []string{
 	"/v2/status",
 	"/v2/versions",
@@ -203,7 +203,7 @@ func TestProxyEntrypointV2RoutesMatchCanonical(t *testing.T) {
 	want := append([]string(nil), canonicalPublicV2Routes...)
 	sort.Strings(want)
 	assert.Equal(t, want, got)
-	assert.NotContains(t, got, proxyEventsPath)
+	assert.NotContains(t, got, v2api.EventsPath)
 }
 
 // Test flow:
@@ -218,7 +218,7 @@ func TestOpenAPIV2PathsAreThePublishedRoutesEventsAndTheUnpublished(t *testing.T
 	for _, match := range regexp.MustCompile(`(?m)^  (/v2/[^:]+):`).FindAllStringSubmatch(string(contents), -1) {
 		got = append(got, match[1])
 	}
-	want := append(append(append([]string(nil), canonicalPublicV2Routes...), proxyEventsPath), v2RoutesNotPublished...)
+	want := append(append(append([]string(nil), canonicalPublicV2Routes...), v2api.EventsPath), v2RoutesNotPublished...)
 	sort.Strings(got)
 	sort.Strings(want)
 	assert.Equal(t, want, got)
@@ -233,7 +233,7 @@ func TestProxyEntrypointEventsLocationIsUnbufferedAndLongLived(t *testing.T) {
 	contents, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "proxy", "entrypoint.sh"))
 	require.NoError(t, err)
 	script := string(contents)
-	start := strings.Index(script, "location = "+proxyEventsPath+" {")
+	start := strings.Index(script, "location = "+v2api.EventsPath+" {")
 	require.GreaterOrEqual(t, start, 0, "events location not found in proxy/entrypoint.sh")
 	length := strings.Index(script[start:], "\n        }\n")
 	require.Positive(t, length, "events location is not closed")

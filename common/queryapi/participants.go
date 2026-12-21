@@ -22,7 +22,7 @@ import (
 // block height it was read at. While a new scan runs, callers get the previous
 // answer.
 //
-// A caller with no answer to reuse waits for the scan for 20 seconds, twice
+// A caller with no answer to reuse waits for the scan for MaxCallerWait, twice
 // what the scan takes on a healthy node, and is then told the chain is busy.
 // The scan goes on and its answer is there for the next caller.
 var allParticipantsRead = sharedReadConfig{

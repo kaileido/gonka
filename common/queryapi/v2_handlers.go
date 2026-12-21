@@ -82,7 +82,7 @@ func (v *V2Handlers) Register(e *echo.Echo) {
 	e.GET("/v2/bls/epochs/:id", v.getBLSEpoch)
 	e.GET("/v2/bls/signatures/:id", v.getBLSSignature)
 	e.GET("/v2/poc/batches", v.getPoCBatches)
-	e.GET("/v2/events", v.getEvents)
+	e.GET(v2api.EventsPath, v.getEvents)
 }
 
 // committedHeight is the height /v2 answers are built at.

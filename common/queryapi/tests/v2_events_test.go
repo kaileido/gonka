@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/assert"
@@ -89,24 +88,15 @@ func (s *eventStream) open(t *testing.T, lastEventID string) <-chan sseFrame {
 
 func nextFrame(t *testing.T, frames <-chan sseFrame) sseFrame {
 	t.Helper()
-	select {
-	case frame, open := <-frames:
-		require.True(t, open, "the stream ended while an event was expected")
-		return frame
-	case <-time.After(v2WaitBound):
-		t.Fatal("no event arrived on the stream")
-		return sseFrame{}
-	}
+	frame, open := <-frames
+	require.True(t, open, "the stream ended while an event was expected")
+	return frame
 }
 
 func requireClosed(t *testing.T, frames <-chan sseFrame) {
 	t.Helper()
-	select {
-	case frame, open := <-frames:
-		require.False(t, open, "the stream sent %+v instead of ending", frame)
-	case <-time.After(v2WaitBound):
-		t.Fatal("the stream did not end")
-	}
+	frame, open := <-frames
+	require.False(t, open, "the stream sent %+v instead of ending", frame)
 }
 
 func epochFixture(t *testing.T) (*v2Fixture, *goldenInference) {

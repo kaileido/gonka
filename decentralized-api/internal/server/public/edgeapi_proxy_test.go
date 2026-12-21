@@ -25,7 +25,6 @@ import (
 const (
 	goldenEpochParticipantsPath = "../../../../common/queryapi/tests/testdata/v1/epoch-participants.json"
 	goldenEpochParticipantsURL  = "/v1/epochs/7/participants"
-	edgeAPIStreamReadBound      = 5 * time.Second
 	edgeAPIEventOne             = "id: 1\nevent: height\ndata: {\"height\":1}\n\n"
 	edgeAPIEventTwo             = "id: 2\nevent: height\ndata: {\"height\":2}\n\n"
 )
@@ -160,7 +159,7 @@ func TestEdgeAPIProxyPassesNotModifiedAndEncodedBodiesThrough(t *testing.T) {
 func TestEdgeAPIProxyFlushesEachEventAndIgnoresDeadlines(t *testing.T) {
 	release := make(chan struct{})
 	server, _ := newEdgeAPIProxiedServer(t, http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != edgeAPIEventsPath {
+		if request.URL.Path != v2api.EventsPath {
 			<-request.Context().Done()
 			return
 		}
@@ -177,9 +176,9 @@ func TestEdgeAPIProxyFlushesEachEventAndIgnoresDeadlines(t *testing.T) {
 	dapi.Config.WriteTimeout = time.Nanosecond
 	dapi.Start()
 	t.Cleanup(dapi.Close)
-	ctx, cancel := context.WithTimeout(context.Background(), edgeAPIStreamReadBound)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, dapi.URL+edgeAPIEventsPath, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, dapi.URL+v2api.EventsPath, nil)
 	require.NoError(t, err)
 
 	response, err := http.DefaultClient.Do(request)

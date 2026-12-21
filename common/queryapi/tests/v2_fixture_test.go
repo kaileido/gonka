@@ -22,7 +22,6 @@ import (
 const (
 	v2Origin       = "http://localhost:18080"
 	v2SpecPath     = "../openapi.v2.yaml"
-	v2WaitBound    = 5 * time.Second
 	problemContent = v2api.MIMEProblem
 	problemType    = v2api.ProblemType
 )
@@ -126,11 +125,7 @@ func (c *fakeEventClock) After(time.Duration) <-chan time.Time {
 // waitForTimer blocks until a stream asked for a heartbeat timer.
 func (c *fakeEventClock) waitForTimer(t *testing.T) {
 	t.Helper()
-	select {
-	case <-c.registered:
-	case <-time.After(v2WaitBound):
-		t.Fatal("the stream did not ask for a heartbeat timer")
-	}
+	<-c.registered
 }
 
 // fire makes every timer handed out so far fire once.

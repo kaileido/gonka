@@ -15,6 +15,7 @@ import (
 
 	"common/chain"
 	"common/queryapi/docs"
+	"common/queryapi/v2api"
 )
 
 // shutdownBound is how long the test waits for Shutdown before it calls the stream a hang.
@@ -56,7 +57,7 @@ func TestHandlerDeadline_SkipsTheEventStream(t *testing.T) {
 		return hasDeadline
 	}
 
-	assert.False(t, deadlineOf(eventsPath))
+	assert.False(t, deadlineOf(v2api.EventsPath))
 	assert.True(t, deadlineOf("/v1/status"))
 }
 

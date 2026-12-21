@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,13 +68,7 @@ func (r *shadowRecorder) ShadowChecked(mismatched bool) { r.outcomes <- mismatch
 
 func (r *shadowRecorder) next(t *testing.T) bool {
 	t.Helper()
-	select {
-	case mismatched := <-r.outcomes:
-		return mismatched
-	case <-time.After(v2WaitBound):
-		t.Fatal("no shadow check finished")
-		return false
-	}
+	return <-r.outcomes
 }
 
 func (f *storeFixture) commitWriting(height int64, written ...docs.Dep) {

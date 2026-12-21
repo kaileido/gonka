@@ -21,9 +21,6 @@ const eventQueueSize = 256
 // eventBuildTimeout bounds the reads that build the documents one height announces.
 const eventBuildTimeout = 20 * time.Second
 
-// headerLastEventID is the header an event-stream client resumes with.
-const headerLastEventID = "Last-Event-ID"
-
 // currentEpochArgument names the epoch participants document that events follow.
 const currentEpochArgument = "current"
 
@@ -110,7 +107,7 @@ func (v *V2Handlers) getEvents(ctx echo.Context) error {
 	if v.events == nil {
 		return v2api.NewFailure(http.StatusServiceUnavailable, v2api.CodeNotReady, "commit source is "+SourceNameNone)
 	}
-	lastID, resume, err := parseLastEventID(ctx.Request().Header.Get(headerLastEventID))
+	lastID, resume, err := parseLastEventID(ctx.Request().Header.Get(docs.HeaderLastEventID))
 	if err != nil {
 		return err
 	}
@@ -130,7 +127,7 @@ func parseLastEventID(header string) (id int64, resume bool, err error) {
 	}
 	id, err = strconv.ParseInt(header, 10, 64)
 	if err != nil || id < 0 {
-		return 0, false, v2api.NewFailure(http.StatusBadRequest, v2api.CodeInvalidArgument, headerLastEventID+" must be a height")
+		return 0, false, v2api.NewFailure(http.StatusBadRequest, v2api.CodeInvalidArgument, docs.HeaderLastEventID+" must be a height")
 	}
 	return id, true, nil
 }
