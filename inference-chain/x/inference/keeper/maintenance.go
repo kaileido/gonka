@@ -188,7 +188,7 @@ func (k Keeper) iterateIndexedReservations(
 		if !found {
 			// Indicates index drift (an entry pointing at a deleted reservation).
 			// Log so it surfaces in monitoring; continue so a single stale entry
-			// does not break callers like filterOutMaintenanceParticipants or
+			// does not break callers like FilterOutMaintenanceParticipants or
 			// the concurrency check.
 			k.LogWarn("Maintenance index references missing reservation; skipping entry",
 				types.Maintenance, "reservation_id", reservationID)
@@ -231,7 +231,7 @@ func (k Keeper) activeReservationCoversEpoch(ctx context.Context, r types.Mainte
 	return resStart <= epochEnd && resEnd >= epochStart
 }
 
-// maintenanceStateCoversEpoch reports whether the participant's MaintenanceState
+// MaintenanceStateCoversEpoch reports whether the participant's MaintenanceState
 // indicates the given epoch is covered by a maintenance window. Single source of
 // truth for credit accrual (GrantMaintenanceCredit) and claim-time validation
 // exemption (hasSignificantMissedValidations); both must agree, otherwise a
@@ -260,7 +260,7 @@ func (k Keeper) activeReservationCoversEpoch(ctx context.Context, r types.Mainte
 //
 // Tracks only the most recent window; out-of-order claims spanning multiple
 // historical windows would require per-epoch tracking and are not covered.
-func (k Keeper) maintenanceStateCoversEpoch(ctx context.Context, state types.MaintenanceState, epochIndex uint64) bool {
+func (k Keeper) MaintenanceStateCoversEpoch(ctx context.Context, state types.MaintenanceState, epochIndex uint64) bool {
 	if state.ActiveReservationId != 0 {
 		if r, ok := k.GetMaintenanceReservation(ctx, state.ActiveReservationId); ok &&
 			r.Status == types.MaintenanceReservationStatus_MAINTENANCE_RESERVATION_STATUS_ACTIVE &&
@@ -305,7 +305,7 @@ func (k Keeper) GrantMaintenanceCredit(ctx context.Context, participant string, 
 	// Suppress credit accrual for any epoch covered by a maintenance window.
 	// Shared with hasSignificantMissedValidations so both paths give the same
 	// answer to "is this epoch covered by maintenance?" — see helper docs.
-	if k.maintenanceStateCoversEpoch(ctx, state, epochIndex) {
+	if k.MaintenanceStateCoversEpoch(ctx, state, epochIndex) {
 		k.LogDebug("Maintenance credit skipped: epoch covered by maintenance window",
 			types.Maintenance, "participant", participant, "epoch", epochIndex,
 			"active_reservation_id", state.ActiveReservationId,
@@ -363,14 +363,14 @@ func (k Keeper) IsParticipantAddressInActiveMaintenance(ctx context.Context, add
 	return k.IsParticipantInActiveMaintenance(ctx, addr)
 }
 
-// filterOutMaintenanceParticipants removes group members that are currently in
+// FilterOutMaintenanceParticipants removes group members that are currently in
 // an active maintenance window. Used by GetRandomExecutor to prevent assigning
 // new inference work to maintenance-covered participants.
 //
 // Implementation: build a single set of currently-active maintenance addresses
 // (bounded by MaintenanceMaxConcurrentValidators) up-front, then O(1) lookup
 // per member. This avoids one collection read per member.
-func (k Keeper) filterOutMaintenanceParticipants(ctx context.Context, members []*group.GroupMember) []*group.GroupMember {
+func (k Keeper) FilterOutMaintenanceParticipants(ctx context.Context, members []*group.GroupMember) []*group.GroupMember {
 	mp := k.GetMaintenanceParams(ctx)
 	if mp == nil || !mp.MaintenanceEnabled {
 		return members
@@ -404,7 +404,7 @@ func (k Keeper) filterOutMaintenanceParticipants(ctx context.Context, members []
 // authority for "active" and is kept in lockstep with the reservation lifecycle
 // (added on activate, removed on complete/cancel). Re-checking r.Status here
 // would mask index/state drift instead of surfacing it. Iterator errors are
-// logged but not returned: callers (filterOutMaintenanceParticipants, CPoC,
+// logged but not returned: callers (FilterOutMaintenanceParticipants, CPoC,
 // inference-expiry) want a fail-open default — an empty/partial set widens
 // participation rather than masking maintenance, which is the safer error mode.
 func (k Keeper) CollectActiveMaintenanceAddresses(ctx context.Context) map[string]struct{} {

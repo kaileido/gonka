@@ -33,7 +33,7 @@ func (k Keeper) GetRandomExecutor(goCtx context.Context, req *types.QueryGetRand
 	originalFilter := filterFn
 	filterFn = func(members []*group.GroupMember) []*group.GroupMember {
 		filtered := originalFilter(members)
-		filtered = k.filterOutMaintenanceParticipants(goCtx, filtered)
+		filtered = k.FilterOutMaintenanceParticipants(goCtx, filtered)
 		return k.filterOutChallengeParticipants(goCtx, filtered)
 	}
 

@@ -17,7 +17,7 @@ import (
 	"github.com/productscience/inference/x/inference/types"
 )
 
-// createTestGroupMembers builds mock group members for filterOutMaintenanceParticipants tests.
+// createTestGroupMembers builds mock group members for FilterOutMaintenanceParticipants tests.
 func createTestGroupMembers(addresses ...string) []*group.GroupMember {
 	members := make([]*group.GroupMember, len(addresses))
 	for i, addr := range addresses {
@@ -803,7 +803,7 @@ func TestFilterOutMaintenanceParticipants(t *testing.T) {
 }
 
 // TestCreditAccrual_SuppressedByActiveReservation exercises the in-progress
-// branch of maintenanceStateCoversEpoch: a still-ACTIVE multi-epoch window
+// branch of MaintenanceStateCoversEpoch: a still-ACTIVE multi-epoch window
 // whose end epoch has not yet been finalised must suppress credit for any
 // epoch its block range overlaps, not just the activation epoch. Pre-fix the
 // claim path used a `LastMaintenanceEpoch == epoch` equality, which only
