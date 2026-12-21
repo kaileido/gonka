@@ -1,5 +1,7 @@
 package inference
 
-func (am AppModule) epochModule() Module {
-	return NewModule(am.keeper, am.accountKeeper)
+import "github.com/productscience/inference/x/inference/epoch"
+
+func (am AppModule) epochModule() epoch.Module {
+	return epoch.NewModule(am.keeper, am.accountKeeper)
 }

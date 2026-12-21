@@ -12,6 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func init() {
+	inference.IgnoreDuplicateDenomRegistration = true
+}
+
 func TestGenesis(t *testing.T) {
 	genesisState := types.GenesisState{
 		Params:            types.DefaultParams(),
