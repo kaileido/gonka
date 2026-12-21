@@ -54,7 +54,6 @@ func NewKeeper(
 		authority:    authority,
 		logger:       logger,
 		hooksState:   &blsHooksState{},
-		limits:       DefaultBlockLimits(),
 	}
 	for _, opt := range opts {
 		opt(&k)

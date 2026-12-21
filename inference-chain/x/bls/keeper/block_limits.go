@@ -6,14 +6,6 @@ type BlockLimits struct {
 	MaxCompletedPostProcessRetries uint32
 }
 
-// DefaultBlockLimits returns the limits the chain runs with.
-func DefaultBlockLimits() BlockLimits {
-	return BlockLimits{
-		MaxExpiredRequests:             defaultMaxExpiredRequestsPerBlock,
-		MaxCompletedPostProcessRetries: defaultMaxCompletedPostProcessRetriesPerBlock,
-	}
-}
-
 // Option customizes a Keeper at construction.
 type Option func(*Keeper)
 

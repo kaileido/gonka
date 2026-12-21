@@ -101,12 +101,11 @@ func (k Keeper) HasUpgradeInWindow(ctx context.Context, currentHeight int64, win
 
 // ProcessPartialUpgrades applies the partial upgrade due at blockHeight and removes the ones already passed.
 func (k Keeper) ProcessPartialUpgrades(ctx context.Context, blockHeight int64) {
-	logger := k.Logger()
 	partialUpgrades := k.GetAllPartialUpgrade(ctx)
 	for _, pu := range partialUpgrades {
 		if pu.Height == uint64(blockHeight) {
 			if pu.NodeVersion != "" {
-				logger.Info("PartialUpgradeActive - updating current MLNode version", "subsystem", types.Upgrades.String(),
+				k.LogInfo("PartialUpgradeActive - updating current MLNode version", types.Upgrades,
 					"partialUpgradeHeight", pu.Height, "blockHeight", blockHeight, "nodeVersion", pu.NodeVersion)
 				k.SetMLNodeVersion(ctx, types.MLNodeVersion{
 					CurrentVersion: pu.NodeVersion,
@@ -116,10 +115,10 @@ func (k Keeper) ProcessPartialUpgrades(ctx context.Context, blockHeight int64) {
 			// Track last upgrade height
 			err := k.SetLastUpgradeHeight(ctx, blockHeight)
 			if err != nil {
-				logger.Error("Failed to set last upgrade height", "subsystem", types.Upgrades.String(), "error", err)
+				k.LogError("Failed to set last upgrade height", types.Upgrades, "error", err)
 			}
 		} else if pu.Height < uint64(blockHeight) {
-			logger.Info("PartialUpgradeExpired", "subsystem", types.Upgrades.String(), "partialUpgradeHeight", pu.Height, "blockHeight", blockHeight)
+			k.LogInfo("PartialUpgradeExpired", types.Upgrades, "partialUpgradeHeight", pu.Height, "blockHeight", blockHeight)
 			k.RemovePartialUpgrade(ctx, pu.Height)
 		}
 	}

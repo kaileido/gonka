@@ -12,6 +12,7 @@ import (
 )
 
 const productionExpiredRequestsPerBlock = 200
+const productionRetriesPerBlock = 100
 
 func requestIndexedSignatures(t *testing.T, k Keeper, ctx sdk.Context, epochID uint64, count int) [][]byte {
 	t.Helper()
@@ -114,4 +115,37 @@ func TestProcessCompletedPostProcessRetries_RespectsPerBlockLimit(t *testing.T) 
 
 	require.NoError(t, k.ProcessCompletedPostProcessRetries(ctx))
 	require.Equal(t, 0, queuedCount())
+}
+
+// Test flow:
+//  1. Build a keeper with no options and queue 101 completed requests for a post-process retry.
+//  2. Run the retry pass and check 100 entries left the queue and one remains.
+func TestProcessCompletedPostProcessRetries_DefaultLimitIsOneHundred(t *testing.T) {
+	k, ctx := setupBlsKeeperForRetryTests(t)
+
+	requestIDs := make([][]byte, 0, productionRetriesPerBlock+1)
+	for index := 0; index < productionRetriesPerBlock+1; index++ {
+		requestID := make([]byte, 32)
+		binary.BigEndian.PutUint32(requestID, uint32(index))
+		require.NoError(t, k.storeThresholdSigningRequest(ctx, &types.ThresholdSigningRequest{
+			RequestId:      requestID,
+			CurrentEpochId: 779,
+			Status:         types.ThresholdSigningStatus_THRESHOLD_SIGNING_STATUS_COMPLETED,
+		}))
+		k.enqueueCompletedPostProcessRetry(ctx, requestID)
+		requestIDs = append(requestIDs, requestID)
+	}
+
+	require.NoError(t, k.ProcessCompletedPostProcessRetries(ctx))
+
+	kvStore := k.storeService.OpenKVStore(ctx)
+	queued := 0
+	for _, requestID := range requestIDs {
+		value, err := kvStore.Get(types.CompletedPostProcessRetryKey(requestID))
+		require.NoError(t, err)
+		if value != nil {
+			queued++
+		}
+	}
+	require.Equal(t, 1, queued)
 }
