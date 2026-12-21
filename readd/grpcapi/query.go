@@ -17,6 +17,7 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/index"
+	"readd/shadow"
 	"readd/store"
 )
 
@@ -56,7 +57,8 @@ func openView(ctx context.Context, held *store.Store, name string) (*store.View,
 // FeegrantQuery answers cosmos.feegrant.v1beta1.Query/AllowancesByGranter from the granter index.
 type FeegrantQuery struct {
 	feegrant.UnimplementedQueryServer
-	Store *store.Store
+	Store  *store.Store
+	Shadow *shadow.Shadow
 }
 
 // AllowancesByGranter answers what the node answers at the index height, errors of the address and the pagination included.
@@ -74,13 +76,17 @@ func (query *FeegrantQuery) AllowancesByGranter(ctx context.Context, request *fe
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &feegrant.QueryAllowancesByGranterResponse{Allowances: grants, Pagination: page}, nil
+	response := &feegrant.QueryAllowancesByGranterResponse{Allowances: grants, Pagination: page}
+	method, _ := grpc.Method(ctx)
+	query.Shadow.Offer(method, request, response, view.Height)
+	return response, nil
 }
 
 // InferenceQuery answers inference.inference.Query/EpochPerformanceSummary from the epoch index.
 type InferenceQuery struct {
 	inferencetypes.UnimplementedQueryServer
-	Store *store.Store
+	Store  *store.Store
+	Shadow *shadow.Shadow
 }
 
 // EpochPerformanceSummary answers every summary of the epoch in the node's order.
@@ -94,7 +100,10 @@ func (query *InferenceQuery) EpochPerformanceSummary(ctx context.Context, reques
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
-	return &inferencetypes.QueryEpochPerformanceSummaryByEpochResponse{EpochPerformanceSummary: summaries}, nil
+	response := &inferencetypes.QueryEpochPerformanceSummaryByEpochResponse{EpochPerformanceSummary: summaries}
+	method, _ := grpc.Method(ctx)
+	query.Shadow.Offer(method, request, response, view.Height)
+	return response, nil
 }
 
 func epochSummaries(view *store.View, epoch uint64) (summaries []inferencetypes.EpochPerformanceSummary, err error) {

@@ -8,7 +8,7 @@
 2. The store keeps `h/<height>` (the block frame without the finalize response and the transactions), `fb/<height>` (the finalize response and the raw transactions), `cs/<height>` (the store writes) and `gp/<from height>` (gaps), all keyed with the height as 8 big-endian bytes. Retention is `--retention-heights` for `h/`, `fb/` and `gp/` (default 200,000) and `--changeset-retention-heights` for `cs/` (default 20,000); older keys are removed in the batch that stores a new height.
 3. After a height is stored it goes to the broker. A subscriber replays history from the store without a queue until it is within `LiveCatchUpHeights` (32) of the tip, then registers its own bounded live queue (`SubscriberBufferEntries`, 256) and replays the last stretch, dropping duplicates by height. A subscriber that does not keep up is closed with `ErrSlowSubscriber` and resubscribes from the last height it received; the ingest reader never waits for a subscriber.
 4. The batch that stores a height also applies its writes to the secondary indexes under `ix/` and moves each index marker `ix/meta/<name>`, so after a crash an index is at exactly the height the store holds. `ix/feegrant/granter/` holds each fee allowance by granter and `ix/feegrant/primary/` the node's own key order, which its `next_key` can name; `ix/eps/<epoch>` holds the epoch performance summaries by epoch. A skipped height, a gap above the marker or a write that does not decode removes the marker: the index is stale and is bootstrapped again.
-5. An index with no marker is bootstrapped from `--node-rpc` with read-only `abci_query` calls at one height H, one at a time: every page of `auth.v1beta1.Query/Accounts`, then every page of `feegrant.v1beta1.Query/Allowances` for each account (about 1.17 million accounts and 8 minutes against a mainnet node on the same host). The changesets stored above H are then replayed and the marker is set. The summaries come from every page of `inference.Query/EpochPerformanceSummaryAll` at H; a height missing from them, or H pruned on the node, starts the bootstrap again after a delay that doubles from 1 minute up to 1 hour.
+5. An index with no marker is bootstrapped from `--node-rpc` with read-only `abci_query` calls at one height H, one at a time: every page of `auth.v1beta1.Query/Accounts`, then every page of `feegrant.v1beta1.Query/Allowances` for each account (1.17 million accounts took 15 minutes against a mainnet node on the same, loaded host). The changesets stored above H are then replayed and the marker is set. The summaries come from every page of `inference.Query/EpochPerformanceSummaryAll` at H; a height missing from them, or H pruned on the node, starts the bootstrap again after a delay that doubles from 1 minute up to 1 hour.
 
 ## Run
 
@@ -27,6 +27,7 @@ readd --home $HOME_DIR --node-rpc http://127.0.0.1:26657
 | `--changeset-retention-heights` | `20000` | Heights that keep their store writes. |
 | `--websocket-enabled` | `true` | Serve `/websocket`. |
 | `--websocket-event-types` | `devshard_escrow_created,devshard_escrow_settled` | Event types `/websocket` serves. |
+| `--shadow-sample-rate` | `0` | Fraction of index answers, from 0 to 1, also asked of the node at the same height and compared byte for byte. |
 
 The raw transactions of the stored heights are part of `fb/`, so the store holds them for `--retention-heights` heights.
 
@@ -42,6 +43,8 @@ The raw transactions of the stored heights are part of `fb/`, so the store holds
 
 Without a stream an index stays at its bootstrap height and keeps answering as of that height, so a caller that needs fresh data must read the height header.
 
+A sampled answer is compared after the reply by one worker over a queue of 64, and counted in `readd_shadow_total{method,result}` with result `match`, `mismatch`, `error` or `dropped`; `GET /metrics` on the HTTP server serves it. Each `AllowancesByGranter` sample costs the node the full feegrant scan the index avoids, so keep the rate low.
+
 ## SSE
 
 `GET /stream/v1?from=<height>&topics=heights,events&event=devshard_escrow_created&unit=<store>:<prefix>` sends the same events as JSON (proto field names, `event: stream`) and puts `id: <height>` on the last event of each height (`id: <to_height>` on a gap), so a client that resumes with `Last-Event-ID: <height>` after a broken connection has received the whole height; it resumes after that height and wins over `from`. A request for history that is no longer held gets `410 Gone` with `{"oldest_height":N}`. `unit` may repeat and its prefix is the raw bytes of the string; `event` is a comma separated list.
@@ -54,7 +57,7 @@ A query is accepted only when it has `tm.event='Tx'` and at least one condition 
 
 ## Block cache
 
-Every path other than `/websocket` and `/stream/v1` goes to the cache in front of `--node-rpc`. `GET /block_results?height=<h>` for a held height is answered from the store with the CometBFT envelope and the headers `X-Readd-Cache: hit` and `X-Readd-Height: <h>`; the node is not called. The same path for a height that is not held is forwarded unchanged with `X-Readd-Cache: miss`; any other request (`/block`, `/validators`, `/tx`, `/status`, a `block_results` without a height) is forwarded unchanged with `X-Readd-Cache: pass`, because readd holds no header, commit, validator set or transaction proof. If the node is unreachable the answer is `502` with `pass`; readd never answers a height it does not hold. REST and gRPC query paths are not proxied, and the indexes answer only over gRPC.
+Every path other than `/websocket`, `/stream/v1` and `/metrics` goes to the cache in front of `--node-rpc`. `GET /block_results?height=<h>` for a held height is answered from the store with the CometBFT envelope and the headers `X-Readd-Cache: hit` and `X-Readd-Height: <h>`; the node is not called. The same path for a height that is not held is forwarded unchanged with `X-Readd-Cache: miss`; any other request (`/block`, `/validators`, `/tx`, `/status`, a `block_results` without a height) is forwarded unchanged with `X-Readd-Cache: pass`, because readd holds no header, commit, validator set or transaction proof. If the node is unreachable the answer is `502` with `pass`; readd never answers a height it does not hold. REST and gRPC query paths are not proxied, and the indexes answer only over gRPC.
 
 ## Failure behaviour
 

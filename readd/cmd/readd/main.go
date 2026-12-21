@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/productscience/inference/stream"
 	inferencetypes "github.com/productscience/inference/x/inference/types"
@@ -29,6 +31,7 @@ import (
 	"readd/ingest"
 	"readd/nodeclient"
 	"readd/rpccompat"
+	"readd/shadow"
 	"readd/sse"
 	"readd/store"
 )
@@ -38,6 +41,7 @@ const (
 	defaultGRPCListen = "127.0.0.1:26690"
 	defaultNodeRPC    = "http://127.0.0.1:26657"
 	storeDirName      = "readd"
+	metricsPath       = "/metrics"
 	shutdownTimeout   = 5 * time.Second
 	headerTimeout     = 10 * time.Second
 	usageExitCode     = 2
@@ -55,6 +59,7 @@ type config struct {
 	changesetRetentionHeights int64
 	websocketEventTypes       string
 	websocketEnabled          bool
+	shadowSampleRate          float64
 }
 
 func parseFlags(arguments []string) (config, error) {
@@ -70,11 +75,15 @@ func parseFlags(arguments []string) (config, error) {
 	flags.Int64Var(&cfg.changesetRetentionHeights, "changeset-retention-heights", store.DefaultChangesetRetentionHeights, "heights that keep their store writes")
 	flags.StringVar(&cfg.websocketEventTypes, "websocket-event-types", strings.Join(rpccompat.DefaultEventTypes, ","), "event types the /websocket subscription serves, comma separated")
 	flags.BoolVar(&cfg.websocketEnabled, "websocket-enabled", true, "serve the CometBFT-compatible /websocket subscription")
+	flags.Float64Var(&cfg.shadowSampleRate, "shadow-sample-rate", 0, "fraction of index answers, from 0 to 1, also asked of the node and compared")
 	if err := flags.Parse(arguments); err != nil {
 		return cfg, err
 	}
 	if cfg.home == "" && (cfg.socket == "" || cfg.dataDir == "") {
 		return cfg, errors.New("set --home, or both --socket and --data-dir")
+	}
+	if !(cfg.shadowSampleRate >= 0 && cfg.shadowSampleRate <= 1) {
+		return cfg, fmt.Errorf("--shadow-sample-rate must be from 0 to 1, got %v", cfg.shadowSampleRate)
 	}
 	if cfg.socket == "" {
 		cfg.socket = stream.SocketPath(cfg.home)
@@ -140,6 +149,9 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		}
 	}
 	mux.Handle(sse.Path, &sse.Handler{Broker: hub})
+	metrics := prometheus.NewRegistry()
+	mux.Handle(metricsPath, promhttp.HandlerFor(metrics, promhttp.HandlerOpts{}))
+	shadowed := shadow.New(node, cfg.shadowSampleRate, metrics, logger)
 	mux.Handle("/", rpccompat.NewCache(heldStore, upstream))
 
 	grpcListener, err := net.Listen("tcp", cfg.grpcListen)
@@ -147,8 +159,8 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		return fmt.Errorf("listen for gRPC: %w", err)
 	}
 	grpcServer := grpcapi.NewServer(&grpcapi.Service{Broker: hub})
-	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore})
-	inferencetypes.RegisterQueryServer(grpcServer, &grpcapi.InferenceQuery{Store: heldStore})
+	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore, Shadow: shadowed})
+	inferencetypes.RegisterQueryServer(grpcServer, &grpcapi.InferenceQuery{Store: heldStore, Shadow: shadowed})
 	bootstrapper := &bootstrap.Bootstrapper{Store: heldStore, Node: node, Clock: realClock{}, Sources: indexSources, RetryDelay: bootstrap.DefaultRetryDelay, Logger: logger}
 	httpServer := &http.Server{Addr: cfg.httpListen, Handler: mux, ReadHeaderTimeout: headerTimeout, BaseContext: func(net.Listener) context.Context { return ctx }}
 	errs := make(chan error, serverCount)
@@ -167,6 +179,12 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		close(bootstrapDone)
 	}()
 
+	shadowDone := make(chan struct{})
+	go func() {
+		shadowed.Run(ctx)
+		close(shadowDone)
+	}()
+
 	err = <-errs
 	cancel()
 	grpcServer.Stop()
@@ -175,6 +193,7 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	_ = httpServer.Shutdown(shutdownContext)
 	<-readerDone
 	<-bootstrapDone
+	<-shadowDone
 	return err
 }
 
