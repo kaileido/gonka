@@ -133,8 +133,7 @@ func (k Keeper) cancelScheduledReservationOnDisabled(ctx context.Context, sdkCtx
 		return err
 	}
 
-	// Remove the future COMPLETE alarm. Mirrors the height arithmetic from
-	// msg_server_schedule_maintenance.go where it was originally written.
+	// Remove the future COMPLETE alarm. Mirrors the height arithmetic in schedule_maintenance.go.
 	if r.DurationBlocks > uint64(math.MaxInt64) || r.StartHeight > math.MaxInt64-int64(r.DurationBlocks) {
 		return fmt.Errorf("reservation %d has invalid start/duration that would overflow completion height", reservationID)
 	}

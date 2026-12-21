@@ -358,7 +358,7 @@ func DefaultMaintenanceParams() *MaintenanceParams {
 // cast from uint64 to int64, cannot wrap. Concretely: at 5-second blocks,
 // 1e15 blocks is ~158 million years — far beyond any realistic governance
 // configuration, while still safe for arithmetic in callers like
-// msg_server_schedule_maintenance.go (blockHeight + lead) and
+// ops/schedule_maintenance.go (blockHeight + lead) and
 // GrantMaintenanceCredit (CreditBlocks += earn).
 const maxMaintenanceBlocksParam = uint64(1e15)
 
