@@ -23,7 +23,11 @@ func (k msgServer) ClaimRewards(goCtx context.Context, msg *types.MsgClaimReward
 	if err := k.CheckPermission(goCtx, msg, ActiveParticipantPermission, PreviousActiveParticipantPermission); err != nil {
 		return nil, err
 	}
-	ctx, err := k.Keeper.InjectParamsIntoContext(sdk.UnwrapSDKContext(goCtx))
+	return k.Keeper.ClaimRewards(goCtx, msg)
+}
+
+func (k Keeper) ClaimRewards(goCtx context.Context, msg *types.MsgClaimRewards) (*types.MsgClaimRewardsResponse, error) {
+	ctx, err := k.InjectParamsIntoContext(sdk.UnwrapSDKContext(goCtx))
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +65,7 @@ func (k msgServer) ClaimRewards(goCtx context.Context, msg *types.MsgClaimReward
 	return payoutResponse, nil
 }
 
-func (ms msgServer) payoutClaim(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) (*types.MsgClaimRewardsResponse, error) {
+func (ms Keeper) payoutClaim(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) (*types.MsgClaimRewardsResponse, error) {
 	ms.LogInfo("Issuing rewards", types.Claims, "address", msg.Creator, "amount", settleAmount.GetTotalCoins())
 
 	// Use CacheContext so all payout mutations are atomic.
@@ -135,7 +139,7 @@ func (ms msgServer) payoutClaim(ctx sdk.Context, msg *types.MsgClaimRewards, set
 }
 
 // resolvePayoutAddress returns the destination address for a claim payout.
-func (ms msgServer) resolvePayoutAddress(ctx context.Context, participant string, epoch uint64) (string, error) {
+func (ms Keeper) resolvePayoutAddress(ctx context.Context, participant string, epoch uint64) (string, error) {
 	addr, err := ms.ResolveClaimRecipientAddress(ctx, participant, epoch)
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve claim recipient for participant %s epoch %d: %w", participant, epoch, err)
@@ -146,7 +150,7 @@ func (ms msgServer) resolvePayoutAddress(ctx context.Context, participant string
 	return addr.String(), nil
 }
 
-func (ms msgServer) finishSettle(ctx sdk.Context, settleAmount *types.SettleAmount) {
+func (ms Keeper) finishSettle(ctx sdk.Context, settleAmount *types.SettleAmount) {
 	ms.RemoveSettleAmount(ctx, settleAmount.Participant)
 	perfSummary, found := ms.GetEpochPerformanceSummary(ctx, settleAmount.EpochIndex, settleAmount.Participant)
 	if found {
@@ -166,7 +170,7 @@ func (ms msgServer) finishSettle(ctx sdk.Context, settleAmount *types.SettleAmou
 	}
 }
 
-func (k msgServer) validateRequest(ctx sdk.Context, msg *types.MsgClaimRewards) (*types.SettleAmount, *types.MsgClaimRewardsResponse) {
+func (k Keeper) validateRequest(ctx sdk.Context, msg *types.MsgClaimRewards) (*types.SettleAmount, *types.MsgClaimRewardsResponse) {
 	currentEpochIndex, found := k.GetEffectiveEpochIndex(ctx)
 	if !found {
 		k.LogError("GetEffectiveEpochIndex failed", types.Claims)
@@ -230,7 +234,7 @@ func (k msgServer) validateRequest(ctx sdk.Context, msg *types.MsgClaimRewards) 
 	return &settleAmount, nil
 }
 
-func (k msgServer) validateClaim(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) (*types.MsgClaimRewardsResponse, error) {
+func (k Keeper) validateClaim(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) (*types.MsgClaimRewardsResponse, error) {
 	k.LogInfo("Validating claim", types.Claims, "account", msg.Creator, "seed", msg.Seed, "epoch", msg.EpochIndex)
 
 	// Validate the seed signature
@@ -261,7 +265,7 @@ func (k msgServer) validateClaim(ctx sdk.Context, msg *types.MsgClaimRewards, se
 	return nil, nil
 }
 
-func (k msgServer) hasSignificantMissedValidations(ctx sdk.Context, msg *types.MsgClaimRewards) (bool, error) {
+func (k Keeper) hasSignificantMissedValidations(ctx sdk.Context, msg *types.MsgClaimRewards) (bool, error) {
 	// Exempt participants who had a maintenance window covering the claimed
 	// epoch. Uses the same coverage check as GrantMaintenanceCredit so the
 	// two paths cannot disagree — otherwise a multi-epoch window's mid/end
@@ -308,7 +312,7 @@ func (k msgServer) hasSignificantMissedValidations(ctx sdk.Context, msg *types.M
 	return !passed, nil
 }
 
-func (ms msgServer) validateSeedSignatureForPubkey(msg *types.MsgClaimRewards, settleAmount *types.SettleAmount, pubKey cryptotypes.PubKey) error {
+func (ms Keeper) validateSeedSignatureForPubkey(msg *types.MsgClaimRewards, settleAmount *types.SettleAmount, pubKey cryptotypes.PubKey) error {
 	seedBytes := make([]byte, 8)
 	binary.BigEndian.PutUint64(seedBytes, uint64(msg.Seed))
 	signature, err := hex.DecodeString(settleAmount.SeedSignature)
@@ -323,7 +327,7 @@ func (ms msgServer) validateSeedSignatureForPubkey(msg *types.MsgClaimRewards, s
 	return nil
 }
 
-func (ms msgServer) validateSeedSignature(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) error {
+func (ms Keeper) validateSeedSignature(ctx sdk.Context, msg *types.MsgClaimRewards, settleAmount *types.SettleAmount) error {
 	ms.LogDebug("Validating seed signature", types.Claims, "account", msg.Creator, "seed", msg.Seed, "epoch", msg.EpochIndex)
 	addr, err := sdk.AccAddressFromBech32(msg.Creator)
 	if err != nil {
@@ -357,7 +361,7 @@ func (ms msgServer) validateSeedSignature(ctx sdk.Context, msg *types.MsgClaimRe
 	return types.ErrClaimSignatureInvalid
 }
 
-func (k msgServer) getValidatedInferences(ctx sdk.Context, msg *types.MsgClaimRewards) map[string]bool {
+func (k Keeper) getValidatedInferences(ctx sdk.Context, msg *types.MsgClaimRewards) map[string]bool {
 	wasValidatedRaw, found := k.GetEpochGroupValidations(ctx, msg.Creator, msg.EpochIndex)
 	if !found {
 		k.LogInfo("Validations not found", types.Claims, "epoch", msg.EpochIndex, "account", msg.Creator)
@@ -373,7 +377,7 @@ func (k msgServer) getValidatedInferences(ctx sdk.Context, msg *types.MsgClaimRe
 	return wasValidated
 }
 
-func (k msgServer) getEpochGroupWeightData(ctx sdk.Context, pocStartHeight uint64, modelId string) (*types.EpochGroupData, map[string]types.ValidationWeight, int64, bool) {
+func (k Keeper) getEpochGroupWeightData(ctx sdk.Context, pocStartHeight uint64, modelId string) (*types.EpochGroupData, map[string]types.ValidationWeight, int64, bool) {
 	epochData, found := k.GetEpochGroupData(ctx, pocStartHeight, modelId)
 	if !found {
 		if modelId == "" {
@@ -403,7 +407,7 @@ func (k msgServer) getEpochGroupWeightData(ctx sdk.Context, pocStartHeight uint6
 }
 
 //nolint:forbidigo // different use of "Must"
-func (k msgServer) getMustBeValidatedInferences(ctx sdk.Context, msg *types.MsgClaimRewards) ([]string, error) {
+func (k Keeper) getMustBeValidatedInferences(ctx sdk.Context, msg *types.MsgClaimRewards) ([]string, error) {
 	// Get the main epoch data
 	mainEpochData, mainWeightMap, mainTotalWeight, found := k.getEpochGroupWeightData(ctx, msg.EpochIndex, "")
 	if !found {
@@ -423,7 +427,7 @@ func (k msgServer) getMustBeValidatedInferences(ctx sdk.Context, msg *types.MsgC
 		return nil, types.ErrIllegalState.Wrapf("epoch.PocStartHeight = %d, msg.EpochIndex = %d, mainEpochData.EpochIndex = %d", epoch.Index, msg.EpochIndex, mainEpochData.EpochIndex)
 	}
 
-	params, err := k.Keeper.GetParams(ctx)
+	params, err := k.GetParams(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get params: %w", err)
 	}
@@ -566,7 +570,7 @@ func (k msgServer) getMustBeValidatedInferences(ctx sdk.Context, msg *types.MsgC
 // OverlapsWithPoC reports whether an inference was created late enough in the epoch that
 // its execution can overlap with the next PoC window. Such inferences are not required
 // to be validated.
-func (k msgServer) OverlapsWithPoC(inferenceDetails *types.InferenceValidationDetails, epochContext types.EpochContext) bool {
+func (k Keeper) OverlapsWithPoC(inferenceDetails *types.InferenceValidationDetails, epochContext types.EpochContext) bool {
 	if inferenceDetails == nil || inferenceDetails.CreatedAtBlockHeight <= 0 {
 		return false
 	}

@@ -26,7 +26,7 @@ func (k Keeper) AddToCoinBalance(ctx context.Context, participant *types.Partici
 	return nil
 }
 
-func (k msgServer) GetAccountPubKey(ctx context.Context, address string) (string, error) {
+func (k Keeper) GetAccountPubKey(ctx context.Context, address string) (string, error) {
 	accAddr, err := sdk.AccAddressFromBech32(address)
 	if err != nil {
 		return "", err
@@ -38,7 +38,7 @@ func (k msgServer) GetAccountPubKey(ctx context.Context, address string) (string
 	return base64.StdEncoding.EncodeToString(acc.GetPubKey().Bytes()), nil
 }
 
-func (k msgServer) GetAccountPubKeysWithGrantees(ctx context.Context, granterAddress string) ([]string, error) {
+func (k Keeper) GetAccountPubKeysWithGrantees(ctx context.Context, granterAddress string) ([]string, error) {
 	pubkeys := make([]string, 0, 1)
 	granterPubKey, err := k.GetAccountPubKey(ctx, granterAddress)
 	if err != nil {
