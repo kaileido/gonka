@@ -1,0 +1,69 @@
+# readd
+
+`readd` is the read service of a gonka read node. It is the one reader of the unix socket that `inferenced` publishes with `[stream] enabled = true` ([`inference-chain/stream/README.md`](../inference-chain/stream/README.md)), keeps what it reads in its own Pebble database and serves it to the processes that today poll the node: a gRPC and an SSE subscription, a CometBFT-compatible `/websocket` for the devshard escrow events, and an immutable cache of `block_results`. It is for operators who run a read node and for developers of its consumers. It never writes to the node and never answers from data it does not hold.
+
+## Data flow
+
+1. The ingest reader dials `<home>/data/stream.sock` and sends `ResumeRequest{from_height}` with the last height it stored plus one (0 for an empty store, which means the oldest height the node ring holds). A `BlockFrame` and the `CommitFrame` of the same height are stored together in one batch; a `GapFrame` is stored as it is. A dropped connection is dialled again after `DefaultReconnectDelay` (2 s). If the node ring no longer holds the resume height, the node sends a gap first and the gap is stored, so a subscriber sees the hole.
+2. The store keeps `h/<height>` (the block frame without the finalize response and the transactions), `fb/<height>` (the finalize response and the raw transactions), `cs/<height>` (the store writes) and `gp/<from height>` (gaps), all keyed with the height as 8 big-endian bytes. Retention is `--retention-heights` for `h/`, `fb/` and `gp/` (default 200,000) and `--changeset-retention-heights` for `cs/` (default 20,000); older keys are removed in the batch that stores a new height.
+3. After a height is stored it goes to the broker. A subscriber replays history from the store without a queue until it is within `LiveCatchUpHeights` (32) of the tip, then registers its own bounded live queue (`SubscriberBufferEntries`, 256) and replays the last stretch, dropping duplicates by height. A subscriber that does not keep up is closed with `ErrSlowSubscriber` and resubscribes from the last height it received; the ingest reader never waits for a subscriber.
+
+## Run
+
+```
+readd --home $HOME_DIR --node-rpc http://127.0.0.1:26657
+```
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--home` | none | Node home. The socket is `<home>/data/stream.sock` and the store is `<home>/data/readd`. |
+| `--socket`, `--data-dir` | derived from `--home` | Override the socket path and the store directory. Without `--home` both are required. |
+| `--http-listen` | `127.0.0.1:26680` | SSE, `/websocket` and the block cache. |
+| `--grpc-listen` | `127.0.0.1:26690` | gRPC `gonka.stream.v1.Stream`. |
+| `--node-rpc` | `http://127.0.0.1:26657` | CometBFT RPC that everything readd does not hold is forwarded to. |
+| `--retention-heights` | `200000` | Heights that keep their header and finalize record. |
+| `--changeset-retention-heights` | `20000` | Heights that keep their store writes. |
+| `--websocket-enabled` | `true` | Serve `/websocket`. |
+| `--websocket-event-types` | `devshard_escrow_created,devshard_escrow_settled` | Event types `/websocket` serves. |
+
+The raw transactions of the stored heights are part of `fb/`, so the store holds them for `--retention-heights` heights.
+
+## gRPC
+
+`gonka.stream.v1.Stream/Subscribe(SubscribeRequest) returns (stream StreamEvent)`, defined in [`inference-chain/proto/gonka/stream/v1/subscribe.proto`](../inference-chain/proto/gonka/stream/v1/subscribe.proto). The stream messages carry gogoproto time fields, so a client must force the codec `grpcapi.Codec()` (`grpc.ForceCodecV2`), as the cosmos-sdk clients do with their own.
+
+- `from_height = 0` starts after the tip. A height below the oldest held height fails with `OutOfRange` and a message that names the oldest held height. A request for `UNITS`, `EPOCH` or `PARAMS` below the oldest held changeset fails the same way.
+- `topics` empty means every topic. `HEIGHTS` sends `num_txs` and the written units (store and first key byte) of each block. `EVENTS` sends each ABCI event of the transactions (`tx_index` is the position in the block, `tx_hash` its CometBFT hash) and of the block itself (`tx_index = -1`), filtered by `event_types`; the attribute keys and values are the strings the chain emitted. `UNITS` sends the writes whose store and key prefix match one of `units`. `EPOCH` sends the effective epoch index when a block writes it, `PARAMS` the stored inference params bytes when a block writes them.
+- A gap body (`GapBody`, heights `from_height` to `to_height`) is sent whatever the topics, at the first height it covers, whenever the stream passes heights readd did not receive. The epoch phase is not part of `EpochBody` yet.
+
+## SSE
+
+`GET /stream/v1?from=<height>&topics=heights,events&event=devshard_escrow_created&unit=<store>:<prefix>` sends the same events as JSON (proto field names, `event: stream`) and puts `id: <height>` on the last event of each height (`id: <to_height>` on a gap), so a client that resumes with `Last-Event-ID: <height>` after a broken connection has received the whole height; it resumes after that height and wins over `from`. A request for history that is no longer held gets `410 Gone` with `{"oldest_height":N}`. `unit` may repeat and its prefix is the raw bytes of the string; `event` is a comma separated list.
+
+## /websocket
+
+`/websocket` speaks the CometBFT JSON-RPC subscription (`subscribe`, `unsubscribe`, `unsubscribe_all`, `health`) with CometBFT's own server code and event bus, so the message the devshard events client receives is the one a node sends. After each stored height readd publishes `EventDataTx{Height, Index, Tx, Result}` as `state/execution.go` does, for the transactions that carry one of `--websocket-event-types`. This is why the stream frame carries the raw transactions.
+
+A query is accepted only when it has `tm.event='Tx'` and at least one condition on an allowed event type, such as `tm.event='Tx' AND devshard_escrow_created.escrow_id EXISTS`; every other query, `tm.event='NewBlock'` included, gets a JSON-RPC error. readd holds no block header, so a consumer that also needs `NewBlock` on the same connection, as devshardd does, cannot move to readd until that event is served. The one byte-level difference from a node is the key order of `result.events`, which CometBFT leaves to Go's map iteration; the golden test in `rpccompat/websocket_test.go` sorts only those keys.
+
+## Block cache
+
+Every path other than `/websocket` and `/stream/v1` goes to the cache in front of `--node-rpc`. `GET /block_results?height=<h>` for a held height is answered from the store with the CometBFT envelope and the headers `X-Readd-Cache: hit` and `X-Readd-Height: <h>`; the node is not called. The same path for a height that is not held is forwarded unchanged with `X-Readd-Cache: miss`; any other request (`/block`, `/validators`, `/tx`, `/status`, a `block_results` without a height) is forwarded unchanged with `X-Readd-Cache: pass`, because readd holds no header, commit, validator set or transaction proof. If the node is unreachable the answer is `502` with `pass`; readd never answers a height it does not hold. REST and gRPC query paths are not proxied.
+
+## Failure behaviour
+
+- Node down or restarting: the reader dials again every 2 s and resumes from the stored height; subscribers keep their connections and receive the backlog when it is read. If the node ring had dropped heights, they get a gap body.
+- readd down: the node is unaffected (the stream ring overwrites its oldest blocks); on start readd resumes and a gap body covers what the ring no longer held.
+- A corrupt or out-of-order frame ends the connection with an error in the log and the reader dials again.
+
+## Not in this version
+
+Secondary indexes (feegrant, epoch performance, event, epoch snapshot and params history tables), serving `NewBlock`, proxying REST and gRPC query paths, the epoch phase in `EpochBody`.
+
+## Known limits
+
+- Nothing compares the chain id or the app hash of the stored heights with the node: if the node's data is reset and `<home>/data/readd` is kept, readd serves the old chain's `block_results` as `hit`; delete the readd store with the node's data.
+- The ingest reader has no read deadline on the socket, SSE has no keepalive comment and gRPC and SSE subscribers are not capped.
+- A stored gap is pruned only when a block is stored after it.
+- An allowed event type that contains a dot cannot be named in a `/websocket` query.
+- A negative `--retention-heights` or `--changeset-retention-heights` is refused; 0 selects the default.

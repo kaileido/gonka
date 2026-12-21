@@ -17,6 +17,8 @@ message BlockFrame {
   repeated bytes tx_hashes = 6;
   // app_version is the version the node binary reports, for example "v0.2.18".
   string app_version = 7;
+  // txs are the raw transactions of the block, in block order, so a reader can rebuild what CometBFT publishes for a transaction.
+  repeated bytes txs = 8;
 }
 
 // CommitFrame carries the store writes the block committed, in write order.

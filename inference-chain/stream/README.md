@@ -6,7 +6,7 @@ The stream publisher of `inferenced`: an ABCI listener that copies each committe
 
 The messages are in `proto/gonka/stream/v1/frames.proto` (package `gonka.stream.v1`, Go package `stream/streamv1`). For each committed block the reader receives two frames, `BlockFrame` and `CommitFrame`:
 
-- `BlockFrame`: `height`, `block_hash`, `time`, the `app_hash` the block produced, `finalize_response` (the whole `ResponseFinalizeBlock`, marshalled), `tx_hashes` (the CometBFT hash of each transaction) and `app_version` (the version the binary was built with).
+- `BlockFrame`: `height`, `block_hash`, `time`, the `app_hash` the block produced, `finalize_response` (the whole `ResponseFinalizeBlock`, marshalled), `tx_hashes` (the CometBFT hash of each transaction), `txs` (the raw transactions, so a reader can rebuild the event CometBFT publishes for a transaction) and `app_version` (the version the binary was built with).
 - `CommitFrame`: `height` and `writes`, one `StoreWrite` (`store`, `key`, `value`, `delete`) for every key written or deleted since the previous commit, grouped by store name and in write order within a store. The first block after `InitChain` therefore also carries the genesis writes.
 - `GapFrame`: `from_height`, `to_height` (both included) and `reason`, for heights the reader will not receive.
 
@@ -35,7 +35,7 @@ The section is `[stream]` and not `[streaming]`: the SDK treats every key under 
 - The ring holds the newest `ring-blocks` blocks. A block that arrives when it is full evicts the oldest; a reader that needs an evicted height receives a `GapFrame` instead and must read that state again from the node.
 - If `FinalizeBlock` produced no block frame for a committed height, the listener records `GapFrame{height, height, ReasonBlockNotCaptured}` and drops that block's writes.
 - If the socket cannot start (the path exists and is not a socket, the directory is missing), the node logs an error and runs without the stream. A socket file left by an earlier run is replaced.
-- Memory is bounded by `ring-blocks` blocks, not by bytes: the ring holds the frames of the largest blocks of the last `ring-blocks` heights.
+- Memory is bounded by `ring-blocks` blocks, not by bytes: the ring holds the frames of the largest blocks of the last `ring-blocks` heights, raw transactions included.
 
 ## Measuring the cost
 

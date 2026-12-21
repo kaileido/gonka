@@ -39,8 +39,10 @@ func (listener *Listener) ListenFinalizeBlock(_ context.Context, request abci.Re
 		return nil
 	}
 	txHashes := make([][]byte, 0, len(request.Txs))
+	txs := make([][]byte, 0, len(request.Txs))
 	for _, transaction := range request.Txs {
 		txHashes = append(txHashes, cmttypes.Tx(transaction).Hash())
+		txs = append(txs, bytes.Clone(transaction))
 	}
 	listener.pending = &streamv1.BlockFrame{
 		Height:           request.Height,
@@ -49,6 +51,7 @@ func (listener *Listener) ListenFinalizeBlock(_ context.Context, request abci.Re
 		AppHash:          bytes.Clone(response.AppHash),
 		FinalizeResponse: finalizeResponse,
 		TxHashes:         txHashes,
+		Txs:              txs,
 		AppVersion:       listener.appVersion,
 	}
 	return nil

@@ -65,7 +65,7 @@ func nextFrames(t *testing.T, ring *Ring, cursor int64) []*streamv1.Frame {
 
 // Test flow:
 // 1. Feed the listener one block: a finalize request and response with two transactions, and a commit with a write and a delete.
-// 2. Read the frames back from the ring and compare the block frame with the request and response, including the marshalled finalize response and the transaction hashes.
+// 2. Read the frames back from the ring and compare the block frame with the request and response, including the marshalled finalize response, the transaction hashes and the raw transactions.
 // 3. The commit frame carries every write in order with its store, key, value and delete flag.
 func TestListenerFramesEqualWhatTheBlockProduced(t *testing.T) {
 	ring := NewRing(testRingBlocks)
@@ -86,6 +86,7 @@ func TestListenerFramesEqualWhatTheBlockProduced(t *testing.T) {
 	require.Equal(t, wantResponse, blockFrame.FinalizeResponse)
 	require.Equal(t, [][]byte{cmttypes.Tx(block.request.Txs[0]).Hash(), cmttypes.Tx(block.request.Txs[1]).Hash()}, blockFrame.TxHashes)
 	require.Equal(t, testAppVersion, blockFrame.AppVersion)
+	require.Equal(t, block.request.Txs, blockFrame.Txs)
 
 	commitFrame := frames[1].GetCommit()
 	require.NotNil(t, commitFrame)
@@ -102,7 +103,7 @@ func TestListenerFramesEqualWhatTheBlockProduced(t *testing.T) {
 
 // Test flow:
 // 1. Feed the listener a block, then overwrite the request hash, the response app hash and the pair bytes the way a reused buffer would be.
-// 2. The frames in the ring still hold the original bytes.
+// 2. The frames in the ring still hold the original bytes, the transaction bytes included.
 // 3. Marshalling the arguments before and after the calls gives the same bytes, so the listener did not write to them.
 func TestListenerCopiesItsInputsAndLeavesThemUntouched(t *testing.T) {
 	ring := NewRing(testRingBlocks)
@@ -133,11 +134,13 @@ func TestListenerCopiesItsInputsAndLeavesThemUntouched(t *testing.T) {
 	block.response.AppHash[0] = 0xff
 	block.pairs[0].Key[0] = 0xff
 	block.pairs[0].Value[0] = 0xff
+	block.request.Txs[0][0] = 0xff
 	frames := nextFrames(t, ring, 3)
 	require.Equal(t, byte(0xb1), frames[0].GetBlock().BlockHash[0])
 	require.Equal(t, byte(0xa1), frames[0].GetBlock().AppHash[0])
 	require.Equal(t, pairsBefore[0].Key, frames[1].GetCommit().Writes[0].Key)
 	require.Equal(t, pairsBefore[0].Value, frames[1].GetCommit().Writes[0].Value)
+	require.NotEqual(t, byte(0xff), frames[0].GetBlock().Txs[0][0])
 }
 
 // Test flow:
