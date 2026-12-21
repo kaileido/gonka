@@ -212,3 +212,7 @@ func (k Keeper) SubmitNewParticipant(goCtx context.Context, msg *types.MsgSubmit
 func (k Keeper) SubmitNewUnfundedParticipant(goCtx context.Context, msg *types.MsgSubmitNewUnfundedParticipant) (*types.MsgSubmitNewUnfundedParticipantResponse, error) {
 	return k.opsUnit().SubmitNewUnfundedParticipant(goCtx, msg)
 }
+
+func (k Keeper) ProcessPartialUpgrades(ctx context.Context, blockHeight int64) {
+	k.opsUnit().ProcessPartialUpgrades(ctx, blockHeight)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"cosmossdk.io/collections"
+	"cosmossdk.io/log/v2"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/productscience/inference/x/inference/types"
 )
@@ -22,8 +23,10 @@ type Host interface {
 	GetHardwareNodes(ctx context.Context, participantId string) (*types.HardwareNodes, bool)
 	SetHardwareNodes(ctx context.Context, hardwareNodes *types.HardwareNodes) error
 	GetAllHardwareNodes(ctx context.Context) ([]*types.HardwareNodes, error)
+	SetMLNodeVersion(ctx context.Context, mlNodeVersion types.MLNodeVersion) error
 	ChargeStaticGas(ctx sdk.Context, msg sdk.Msg) error
 	ChargeExtraGas(ctx sdk.Context, signer sdk.AccAddress, msg sdk.Msg, qty uint64, firstOfPeriod bool) error
+	Logger() log.Logger
 	LogInfo(msg string, subSystem types.SubSystem, keyvals ...interface{})
 	LogError(msg string, subSystem types.SubSystem, keyvals ...interface{})
 	LogWarn(msg string, subSystem types.SubSystem, keyvals ...interface{})

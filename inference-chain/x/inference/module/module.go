@@ -431,27 +431,7 @@ func (am AppModule) EndBlock(ctx context.Context) error {
 		am.LogError("Error during pruning", types.Pruning, "error", err.Error())
 	}
 
-	partialUpgrades := am.keeper.GetAllPartialUpgrade(ctx)
-	for _, pu := range partialUpgrades {
-		if pu.Height == uint64(blockHeight) {
-			if pu.NodeVersion != "" {
-				am.LogInfo("PartialUpgradeActive - updating current MLNode version", types.Upgrades,
-					"partialUpgradeHeight", pu.Height, "blockHeight", blockHeight, "nodeVersion", pu.NodeVersion)
-				am.keeper.SetMLNodeVersion(ctx, types.MLNodeVersion{
-					CurrentVersion: pu.NodeVersion,
-				})
-			}
-
-			// Track last upgrade height
-			err = am.keeper.SetLastUpgradeHeight(ctx, blockHeight)
-			if err != nil {
-				am.LogError("Failed to set last upgrade height", types.Upgrades, "error", err)
-			}
-		} else if pu.Height < uint64(blockHeight) {
-			am.LogInfo("PartialUpgradeExpired", types.Upgrades, "partialUpgradeHeight", pu.Height, "blockHeight", blockHeight)
-			am.keeper.RemovePartialUpgrade(ctx, pu.Height)
-		}
-	}
+	am.keeper.ProcessPartialUpgrades(ctx, blockHeight)
 
 	// Stage execution order for epoch transitions:
 	// 1. IsEndOfPoCValidationStage: Complete all epoch formation (onEndOfPoCValidationStage)
