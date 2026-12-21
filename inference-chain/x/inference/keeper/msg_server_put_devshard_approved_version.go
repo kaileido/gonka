@@ -11,7 +11,10 @@ func (k msgServer) PutDevshardApprovedVersion(goCtx context.Context, msg *types.
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.PutDevshardApprovedVersion(goCtx, msg)
+}
 
+func (k Keeper) PutDevshardApprovedVersion(goCtx context.Context, msg *types.MsgPutDevshardApprovedVersion) (*types.MsgPutDevshardApprovedVersionResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	if err := msg.Version.Validate(); err != nil {
 		return nil, err

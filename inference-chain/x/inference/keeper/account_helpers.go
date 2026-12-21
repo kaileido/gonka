@@ -10,13 +10,7 @@ import (
 	"github.com/productscience/inference/x/inference/types"
 )
 
-func ensureParticipantEpochStats(participant *types.Participant) {
-	if participant.CurrentEpochStats == nil {
-		participant.CurrentEpochStats = types.NewCurrentEpochStats()
-	}
-}
-
-func (k msgServer) AddToCoinBalance(ctx context.Context, participant *types.Participant, amount uint64, memo string) error {
+func (k Keeper) AddToCoinBalance(ctx context.Context, participant *types.Participant, amount uint64, memo string) error {
 	balance, overflow := checkedAddInt64(participant.CoinBalance, amount)
 	if overflow {
 		return types.ErrArithmeticOverflow
@@ -25,7 +19,7 @@ func (k msgServer) AddToCoinBalance(ctx context.Context, participant *types.Part
 	if overflow {
 		return types.ErrArithmeticOverflow
 	}
-	ensureParticipantEpochStats(participant)
+	types.EnsureParticipantEpochStats(participant)
 	participant.CoinBalance = balance
 	participant.CurrentEpochStats.EarnedCoins = earned
 	k.SafeLogSubAccountTransactionUint(ctx, types.ModuleName, participant.Address, types.OwedSubAccount, amount, memo)

@@ -11,7 +11,10 @@ func (k msgServer) DeleteDevshardApprovedVersion(goCtx context.Context, msg *typ
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.DeleteDevshardApprovedVersion(goCtx, msg)
+}
 
+func (k Keeper) DeleteDevshardApprovedVersion(goCtx context.Context, msg *types.MsgDeleteDevshardApprovedVersion) (*types.MsgDeleteDevshardApprovedVersionResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	if !k.HasApprovedVersion(ctx, msg.Name) {
 		return nil, types.ErrApprovedVersionNotFound

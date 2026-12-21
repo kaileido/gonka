@@ -16,7 +16,10 @@ func (k msgServer) CreateDevshardEscrow(goCtx context.Context, msg *types.MsgCre
 	if err := k.CheckPermission(goCtx, msg, EscrowAllowListPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.CreateDevshardEscrow(goCtx, msg)
+}
 
+func (k Keeper) CreateDevshardEscrow(goCtx context.Context, msg *types.MsgCreateDevshardEscrow) (*types.MsgCreateDevshardEscrowResponse, error) {
 	if msg.ModelId == "" {
 		return nil, fmt.Errorf("model_id is required")
 	}

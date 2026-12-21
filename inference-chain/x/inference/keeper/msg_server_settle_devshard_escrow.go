@@ -17,7 +17,10 @@ func (k msgServer) SettleDevshardEscrow(goCtx context.Context, msg *types.MsgSet
 	if err := k.CheckPermission(goCtx, msg, EscrowAllowListPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.SettleDevshardEscrow(goCtx, msg)
+}
 
+func (k Keeper) SettleDevshardEscrow(goCtx context.Context, msg *types.MsgSettleDevshardEscrow) (*types.MsgSettleDevshardEscrowResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	escrow, found := k.GetDevshardEscrow(goCtx, msg.EscrowId)

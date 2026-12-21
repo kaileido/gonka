@@ -180,7 +180,7 @@ func AggregateDevshardHostStatsIntoCurrentEpochStats(
 		return fmt.Errorf("participant is nil")
 	}
 
-	ensureParticipantEpochStats(participant)
+	types.EnsureParticipantEpochStats(participant)
 
 	// uint64 safe because slotStats.Missed/Invalid/Validated are uint32
 	missed := uint64(slotStats.Missed)
