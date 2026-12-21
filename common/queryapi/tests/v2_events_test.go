@@ -223,6 +223,25 @@ func TestV2EventsResumeAcrossAHeightCommittedWithNoStreamGetsAResync(t *testing.
 }
 
 // Test flow:
+//  1. Publish three heights while no stream is open and resume from the first.
+//  2. Expect the replay to hold one resync, before the heights it covers, and both later height events.
+func TestV2EventsReplayAcrossAGapWithNoStreamHoldsOneResync(t *testing.T) {
+	fixture, _ := epochFixture(t)
+	for height := storeFirstHeight; height < storeFirstHeight+3; height++ {
+		fixture.v2.PublishCommit(context.Background(), docs.CommitEvent{Height: height})
+	}
+
+	subscription, err := fixture.v2.Events().Subscribe(true, storeFirstHeight)
+
+	require.NoError(t, err)
+	names := make([]string, 0, len(subscription.Replay))
+	for _, event := range subscription.Replay {
+		names = append(names, event.Name)
+	}
+	assert.Equal(t, []string{docs.EventResync, docs.EventHeight, docs.EventHeight}, names)
+}
+
+// Test flow:
 //  1. Commit three heights, then open streams resuming from an id before the window and from a malformed id.
 //  2. Read the first frame of the first stream and the answer to the second.
 //  3. Expect a resync event with no id, and a 400 problem for the malformed id, valid against the spec.

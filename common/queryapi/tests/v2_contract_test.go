@@ -94,6 +94,8 @@ func v2Cases() []v2Case {
 		{name: "bridge-addresses-bad-chain", target: "/v2/bridge/addresses?chain=Bad_Chain", backends: bridge, wantStatus: http.StatusBadRequest, wantProblem: "invalid_argument"},
 		{name: "bls-epoch", target: "/v2/bls/epochs/7", backends: blsBackends(nil), wantStatus: http.StatusOK},
 		{name: "bls-epoch-chain-unavailable", target: "/v2/bls/epochs/7", backends: blsBackends(unavailable()), wantStatus: http.StatusServiceUnavailable, wantProblem: "upstream_unavailable"},
+		{name: "bls-epoch-unknown", target: "/v2/bls/epochs/7", backends: blsBackends(chainNotFound()), wantStatus: http.StatusNotFound, wantProblem: "not_found"},
+		{name: "bls-epoch-zero", target: "/v2/bls/epochs/0", backends: blsBackends(nil), wantStatus: http.StatusBadRequest, wantProblem: "invalid_argument"},
 		{name: "bls-signature-completed", target: "/v2/bls/signatures/0a0b0c", backends: blsBackends(nil), wantStatus: http.StatusOK},
 		{name: "bls-signature-pending", target: "/v2/bls/signatures/0d0e0f", backends: blsBackends(nil), wantStatus: http.StatusOK},
 		{name: "bls-signature-not-found", target: "/v2/bls/signatures/ffffff", backends: blsBackends(nil), wantStatus: http.StatusOK},

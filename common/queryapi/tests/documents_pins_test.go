@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -18,6 +20,9 @@ const (
 	storeUnboundedChain = "Not_A_Chain_Name"
 	modelsURL           = "/v1/models"
 )
+
+// chainNotFound is the answer of a node that holds no data for the request.
+func chainNotFound() error { return status.Error(codes.NotFound, "no data found") }
 
 // Test flow:
 //  1. Commit a height and read the participants list.

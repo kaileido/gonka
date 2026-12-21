@@ -71,7 +71,7 @@ func (h *Handlers) GetBLSEpoch(ctx echo.Context, id uint64) error {
 func buildBLSEpoch(reqCtx context.Context, c ChainClient, id uint64) (gen.BLSEpochResponse, error) {
 	res, err := c.BLSQueryClient().EpochBLSData(reqCtx, &blstypes.QueryEpochBLSDataRequest{EpochId: id})
 	if err != nil {
-		return gen.BLSEpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS epoch data: "+err.Error())
+		return gen.BLSEpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS epoch data: "+err.Error()).SetInternal(err)
 	}
 
 	var uncompressedG2 []byte

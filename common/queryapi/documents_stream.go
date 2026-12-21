@@ -26,15 +26,17 @@ const (
 // currentEpochDependency is the key /v2 reads for the epoch of a document that has none of its own, so a kept document is rebuilt when the epoch changes.
 var currentEpochDependency = docs.Dep{Store: inferencetypes.StoreKey, Prefix: inferencetypes.EffectiveEpochIndexPrefix.Bytes()}
 
-// kindDependencies are the store prefixes each kind's builder reads, found in the keeper query it calls, and the current epoch.
+// kindDependencies are the store prefixes each kind's builder reads, found by following the keeper query it calls down to its store reads, and the current epoch.
 // A kind absent from it is rebuilt at every committed height: models carries its build time, the restrictions answer is computed from the block height, the PoC batches query also reads account public keys from the auth store, and the epoch and participants documents have their own lifetimes.
 var kindDependencies = map[docs.DocKind][]docs.Dep{
 	docs.KindGovernanceModels:       {currentEpochDependency, {Store: inferencetypes.StoreKey, Prefix: inferencetypes.ModelsPrefix.Bytes()}},
 	docs.KindGovernanceModelsLegacy: {currentEpochDependency, {Store: inferencetypes.StoreKey, Prefix: inferencetypes.ModelsPrefix.Bytes()}},
 	docs.KindPricing:                {currentEpochDependency, {Store: inferencetypes.StoreKey, Prefix: inferencetypes.EpochGroupDataPrefix.Bytes()}},
 	docs.KindBridgeAddresses:        {currentEpochDependency, {Store: inferencetypes.StoreKey, Prefix: inferencetypes.BridgeContractAddressesPrefix.Bytes()}},
-	docs.KindBLSEpoch:               {currentEpochDependency, {Store: blstypes.StoreKey, Prefix: blstypes.EpochBLSDataPrefix}},
+	docs.KindBLSEpoch:               {currentEpochDependency, blsDependency(blstypes.EpochBLSDataPrefix), blsDependency(blstypes.DealerPartPrefix), blsDependency(blstypes.VerificationSubmissionPrefix), blsDependency(blstypes.DealerComplaintPrefix)},
 }
+
+func blsDependency(prefix []byte) docs.Dep { return docs.Dep{Store: blstypes.StoreKey, Prefix: prefix} }
 
 // ShadowObserver hears the outcome of each shadow check.
 type ShadowObserver interface {
@@ -43,10 +45,12 @@ type ShadowObserver interface {
 
 // StreamOptions configures stream invalidation.
 // ShadowRate is the share of stream-served documents to rebuild and compare, in [0, 1]; Random returns a value in [0, 1) and defaults to math/rand; Observer may be nil.
+// Context ends the shadow rebuilds that are still running, and defaults to a context that never ends.
 type StreamOptions struct {
 	ShadowRate float64
 	Random     func() float64
 	Observer   ShadowObserver
+	Context    context.Context
 }
 
 type streamState struct {
@@ -62,6 +66,9 @@ type streamState struct {
 func (d *DocumentHandlers) EnableStream(options StreamOptions) {
 	if options.Random == nil {
 		options.Random = rand.Float64
+	}
+	if options.Context == nil {
+		options.Context = context.Background()
 	}
 	d.stream = &streamState{
 		dependencies: docs.NewDependencies(kindDependencies),
@@ -112,7 +119,7 @@ func (s *streamState) checkShadow(kind docs.DocKind, served *docs.Doc, committed
 		}()
 		mismatched := true
 		for attempt := 0; attempt < shadowAttempts && mismatched; attempt++ {
-			ctx, cancel := context.WithTimeout(context.Background(), shadowTimeout)
+			ctx, cancel := context.WithTimeout(s.options.Context, shadowTimeout)
 			fresh, err := rebuild(ctx)
 			cancel()
 			if err != nil {

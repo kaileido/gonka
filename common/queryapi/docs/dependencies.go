@@ -12,8 +12,7 @@ const UpgradeStore = "upgrade"
 const WindowBlocks = 100
 
 // Dependencies tells which document kinds a commit event changed, from the store prefixes each kind declared.
-// A kind with no declared prefixes is in class mode: it counts as changed at every height, as does every kind when the event cannot say what was written.
-// changedAt is the last height at which a kind's prefixes were written, and allChangedAt the last at which every kind changed: the first event, a resync, an event without written prefixes, or a write to the upgrade store.
+// A kind with no declared prefixes is in class mode, as is every kind at a height whose event cannot say what was written: the first event, a resync, an event without written prefixes or a write to the upgrade store.
 // It is safe for concurrent use; Apply is called for each event in order.
 type Dependencies struct {
 	mu              sync.Mutex
@@ -44,16 +43,16 @@ func (d *Dependencies) Apply(event CommitEvent) {
 		d.fullShadowUntil = event.Height + WindowBlocks
 		d.allChangedAt = event.Height
 	}
-	if event.Resync || event.Written == nil {
-		d.allChangedAt = max(d.allChangedAt, event.Height)
-		return
-	}
 	for _, written := range event.Written {
 		if written.Store == UpgradeStore {
 			d.classUntil = event.Height + WindowBlocks
 			d.fullShadowUntil = d.classUntil + WindowBlocks
 			d.allChangedAt = event.Height
 		}
+	}
+	if event.Resync || event.Written == nil {
+		d.allChangedAt = max(d.allChangedAt, event.Height)
+		return
 	}
 	for kind, deps := range d.kinds {
 		if intersects(deps, event.Written) {

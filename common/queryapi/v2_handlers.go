@@ -105,17 +105,17 @@ func (v *V2Handlers) readError(err error) error {
 	return grpcErrorToHTTP(err)
 }
 
-// envelopeEpoch is the epoch a document belongs to; a document with none of its own gets the chain's current epoch at its height.
-func (v *V2Handlers) envelopeEpoch(ctx context.Context, doc *docs.Doc) (uint64, error) {
+// envelopeEpoch is the epoch a document belongs to; a document with none of its own gets the chain's current epoch at the committed height, a read the event worker already makes there.
+func (v *V2Handlers) envelopeEpoch(ctx context.Context, doc *docs.Doc, committed int64) (uint64, error) {
 	if doc.Epoch != 0 {
 		return doc.Epoch, nil
 	}
-	return v.documents.currentEpochAt(ctx, doc.Height)
+	return v.documents.currentEpochAt(ctx, committed)
 }
 
 // serveDocument answers with the encoding of variant of doc, built once by project from its source.
-func (v *V2Handlers) serveDocument(ctx echo.Context, doc *docs.Doc, variant int, project func(source any) any) error {
-	epoch, err := v.envelopeEpoch(ctx.Request().Context(), doc)
+func (v *V2Handlers) serveDocument(ctx echo.Context, doc *docs.Doc, committed int64, variant int, project func(source any) any) error {
+	epoch, err := v.envelopeEpoch(ctx.Request().Context(), doc, committed)
 	if err != nil {
 		return v.readError(err)
 	}
@@ -152,7 +152,7 @@ func (v *V2Handlers) serveDocumentAt(ctx echo.Context, height int64, get documen
 	if err != nil {
 		return v.readError(err)
 	}
-	return v.serveDocument(ctx, doc, variantPlain, asSource)
+	return v.serveDocument(ctx, doc, height, variantPlain, asSource)
 }
 
 // statusData is the data of /v2/status.
@@ -222,6 +222,9 @@ func (v *V2Handlers) getBLSEpoch(ctx echo.Context) error {
 	id, err := strconv.ParseUint(ctx.Param("id"), 10, 64)
 	if err != nil {
 		return v2api.NewFailure(http.StatusBadRequest, v2api.CodeInvalidArgument, "id must be an unsigned integer")
+	}
+	if id == 0 {
+		return v2api.NewFailure(http.StatusBadRequest, v2api.CodeInvalidArgument, "id must be at least 1")
 	}
 	return v.serveDocumentAt(ctx, height, v.documents.blsEpochDocument(id))
 }

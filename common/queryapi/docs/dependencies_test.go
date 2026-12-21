@@ -107,6 +107,22 @@ func TestDependencies_AnUpgradeForcesAClassWindowThenFullShadowing(t *testing.T)
 }
 
 // Test flow:
+//  1. Apply the first event and a resync event that carries an upgrade write.
+//  2. Expect the class window and the full shadowing that an upgrade opens, as if the event were not a resync.
+func TestDependencies_AnUpgradeWrittenOnAResyncEventStillOpensTheWindows(t *testing.T) {
+	dependencies := testDependencies()
+	dependencies.Apply(commitWriting(100))
+
+	upgradeHeight := int64(500)
+	dependencies.Apply(CommitEvent{Height: upgradeHeight, Resync: true, Written: []Dep{{Store: UpgradeStore, Prefix: []byte{0x01}}}})
+
+	height, streamed := keyHeightOf(dependencies, kindOnModels, upgradeHeight+WindowBlocks)
+	assert.Equal(t, upgradeHeight+WindowBlocks, height)
+	assert.False(t, streamed)
+	assert.Equal(t, 1.0, dependencies.ShadowRate(upgradeHeight+2*WindowBlocks, baseShadowRate))
+}
+
+// Test flow:
 //  1. Disable a kind that declared prefixes, and one that did not.
 //  2. The first is reported once, keyed by the committed height from then on, and counted; the second is never counted.
 func TestDependencies_DisableReturnsAKindToItsCommittedHeight(t *testing.T) {

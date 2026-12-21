@@ -164,16 +164,20 @@ func (h *EventHub) Subscribe(resume bool, lastID int64) (*Subscription, error) {
 	return subscription, nil
 }
 
+// replayAfter returns the kept events after lastID with one resync at most: the client refetches once it has read the replay, which covers every height in it.
 func (h *EventHub) replayAfter(lastID int64) []Event {
 	if h.count == 0 || lastID < h.ring[h.start].Height || lastID > h.newest {
 		return []Event{resyncEvent(h.newest+1, resyncReasonOutsideReplay)}
 	}
 	var replay []Event
+	resynced := false
 	for offset := 0; offset < h.count; offset++ {
 		event := h.ring[(h.start+offset)%len(h.ring)]
-		if event.Height > lastID {
-			replay = append(replay, event)
+		if event.Height <= lastID || (event.Name == EventResync && resynced) {
+			continue
 		}
+		resynced = resynced || event.Name == EventResync
+		replay = append(replay, event)
 	}
 	return replay
 }

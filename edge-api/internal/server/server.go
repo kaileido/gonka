@@ -107,6 +107,9 @@ func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now f
 		if chosen.stream != nil {
 			stream := *chosen.stream
 			stream.Observer = metrics
+			shadowContext, stopShadow := context.WithCancel(context.Background())
+			stream.Context = shadowContext
+			e.Server.RegisterOnShutdown(stopShadow)
 			documents.EnableStream(stream)
 			metrics.ObserveStreamKinds(documents)
 		}

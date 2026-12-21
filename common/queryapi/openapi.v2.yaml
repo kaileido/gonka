@@ -70,7 +70,7 @@ paths:
   /v2/participants/{address}:
     get:
       operationId: getParticipant
-      summary: The account of one participant.
+      summary: The account of one participant, in this envelope when edge-api is reached directly; on the public path dapi answers with its own handler, which returns the raw participant query response.
       parameters:
         - { name: address, in: path, required: true, schema: { type: string } }
       responses:
@@ -148,11 +148,12 @@ paths:
       operationId: getBLSEpoch
       summary: The BLS key generation of an epoch with its uncompressed keys.
       parameters:
-        - { name: id, in: path, required: true, schema: { type: integer, minimum: 0 } }
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
       responses:
         "200": { $ref: "#/components/responses/BLSEpochOk" }
         "304": { $ref: "#/components/responses/NotModified" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /v2/bls/signatures/{id}:
     get:

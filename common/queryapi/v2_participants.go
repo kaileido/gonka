@@ -106,7 +106,7 @@ func (v *V2Handlers) getEpochParticipants(ctx echo.Context) error {
 	if withProof {
 		variant = variantProof
 	}
-	return v.serveDocument(ctx, doc, variant, epochParticipantsView(withProof))
+	return v.serveDocument(ctx, doc, height, variant, epochParticipantsView(withProof))
 }
 
 func proofParam(ctx echo.Context) (bool, error) {
@@ -144,7 +144,7 @@ func (v *V2Handlers) getParticipants(ctx echo.Context) error {
 	if err != nil {
 		return err
 	}
-	epoch, err := v.envelopeEpoch(ctx.Request().Context(), doc)
+	epoch, err := v.envelopeEpoch(ctx.Request().Context(), doc, height)
 	if err != nil {
 		return v.readError(err)
 	}
