@@ -10,10 +10,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	abci "github.com/cometbft/cometbft/abci/types"
 	cmtcfg "github.com/cometbft/cometbft/config"
@@ -35,7 +35,7 @@ const (
 	eventsMarker     = `,"events":{`
 	envelopeCloseLen = 2
 	testHeight       = 5
-	maxAwaitSpins    = 1_000_000
+	awaitBound       = 10 * time.Second
 	createdQuery     = "tm.event='Tx' AND devshard_escrow_created.escrow_id EXISTS"
 	settledQuery     = "tm.event='Tx' AND devshard_escrow_settled.escrow_id EXISTS"
 )
@@ -118,33 +118,31 @@ func stockServer(t *testing.T) (*httptest.Server, *cmttypes.EventBus) {
 	return server, bus
 }
 
-// bridgeServer serves the bridge and sends the remote address of each websocket client, the id CometBFT's event bus files its subscriptions under.
-func bridgeServer(t *testing.T) (*httptest.Server, *rpccompat.Bridge, <-chan string) {
+// bridgeServer serves the bridge and signals once for each websocket client whose connection the server has closed and cleaned up after.
+func bridgeServer(t *testing.T) (*httptest.Server, *rpccompat.Bridge, <-chan struct{}) {
 	t.Helper()
 	bridge, err := rpccompat.NewBridge(rpccompat.DefaultEventTypes)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = bridge.Close() })
-	clients := make(chan string, 1)
+	disconnected := make(chan struct{}, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc(rpccompat.WebsocketPath, func(writer http.ResponseWriter, request *http.Request) {
-		clients <- request.RemoteAddr
 		bridge.Handler().ServeHTTP(writer, request)
+		disconnected <- struct{}{}
 	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return server, bridge, clients
+	return server, bridge, disconnected
 }
 
-// awaitSubscriptions waits until the server filed want subscriptions for client; CometBFT's client returns from Subscribe before the server has handled the request.
-func awaitSubscriptions(t *testing.T, bridge *rpccompat.Bridge, client string, want int) {
+// await fails the test when the signal does not arrive within awaitBound, which only a defect reaches.
+func await(t *testing.T, signal <-chan struct{}, what string) {
 	t.Helper()
-	for range maxAwaitSpins {
-		if bridge.EventBus().NumClientSubscriptions(client) == want {
-			return
-		}
-		runtime.Gosched()
+	select {
+	case <-signal:
+	case <-time.After(awaitBound):
+		t.Fatalf("timed out waiting for %s", what)
 	}
-	t.Fatalf("the server did not register %d subscriptions for %s", want, client)
 }
 
 // stockMessage is what a CometBFT node sends for the transaction of the golden block, built the way state/execution.go publishes it.
@@ -197,11 +195,13 @@ func TestWebsocketMessageEqualsWhatCometBFTSends(t *testing.T) {
 }
 
 // Test flow:
-// 1. Run the client devshard uses (rpchttp with the /websocket endpoint) against readd with devshard's two queries.
+// 1. Run the client devshard uses (rpchttp with the /websocket endpoint) against readd with devshard's two queries and wait until the server registered both.
 // 2. Publish a block with a created and a settled escrow in two transactions.
 // 3. Each subscription receives a cmttypes.EventDataTx whose first event of the wanted type carries the attributes devshard reads by key, with the height and the transaction bytes.
 func TestDevshardClientReceivesTheEscrowEvents(t *testing.T) {
-	server, bridge, clients := bridgeServer(t)
+	server, bridge, _ := bridgeServer(t)
+	subscribed := make(chan struct{}, 2)
+	bridge.OnSubscribed(func() { subscribed <- struct{}{} })
 	client, err := rpcclient.New(server.URL, rpccompat.WebsocketPath)
 	require.NoError(t, err)
 	require.NoError(t, client.Start())
@@ -211,7 +211,8 @@ func TestDevshardClientReceivesTheEscrowEvents(t *testing.T) {
 	settled, err := client.Subscribe(context.Background(), "devshard", settledQuery, 4)
 	require.NoError(t, err)
 
-	awaitSubscriptions(t, bridge, <-clients, 2)
+	await(t, subscribed, "the first subscription")
+	await(t, subscribed, "the second subscription")
 
 	block, _ := testframes.Block(testHeight, [][]abci.Event{{testframes.EscrowCreated(11, "100")}, {testframes.EscrowSettled(11)}})
 	require.NoError(t, bridge.Publish(block))
@@ -242,4 +243,31 @@ func TestQueriesReaddCannotAnswerGetAJSONRPCError(t *testing.T) {
 		require.Contains(t, message, `"error"`, query)
 		require.Contains(t, message, "readd serves only Tx queries", query)
 	}
+}
+
+// Test flow:
+// 1. One more client than the CometBFT client limit connects, subscribes and disconnects, one after the other, waiting each time until the server closed that connection.
+// 2. Every subscribe is acknowledged, and after the last cycle the event bus holds no client.
+func TestDisconnectedClientsReleaseTheirSubscriptions(t *testing.T) {
+	server, bridge, disconnected := bridgeServer(t)
+	for range cmtcfg.DefaultConfig().RPC.MaxSubscriptionClients + 1 {
+		connection := subscribeRaw(t, server, createdQuery)
+		require.NoError(t, connection.Close())
+		await(t, disconnected, "the server to close the connection")
+	}
+	require.Zero(t, bridge.EventBus().NumClients())
+}
+
+// Test flow:
+// 1. A client subscribes, then sends one message of twice the CometBFT body limit; the write may fail once the server closed the connection.
+// 2. The server closes the connection and the next read fails.
+func TestMessageOverTheBodyLimitClosesTheConnection(t *testing.T) {
+	server, _, disconnected := bridgeServer(t)
+	connection := subscribeRaw(t, server, createdQuery)
+	oversized := make([]byte, 2*cmtcfg.DefaultConfig().RPC.MaxBodyBytes)
+	_ = connection.WriteMessage(websocket.TextMessage, oversized)
+	await(t, disconnected, "the server to close the connection")
+	_, _, _ = connection.ReadMessage() // the parse error reply to the first bytes may be queued before the close
+	_, _, err := connection.ReadMessage()
+	require.Error(t, err)
 }

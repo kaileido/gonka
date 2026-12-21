@@ -2,6 +2,7 @@
 package rpccompat
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -39,6 +40,7 @@ type Bridge struct {
 	environment  *core.Environment
 	eventTypes   map[string]bool
 	eventTypeSet []string
+	onSubscribed func()
 }
 
 // NewBridge starts an event bus that serves queries on the given event types.
@@ -104,16 +106,28 @@ func (bridge *Bridge) Handler() http.Handler {
 		"unsubscribe_all": rpcserver.NewWSRPCFunc(bridge.environment.UnsubscribeAll, ""),
 		"health":          rpcserver.NewRPCFunc(func(*rpctypes.Context) (*ctypes.ResultHealth, error) { return &ctypes.ResultHealth{}, nil }, ""),
 	}
-	manager := rpcserver.NewWebsocketManager(routes)
+	manager := rpcserver.NewWebsocketManager(routes,
+		rpcserver.OnDisconnect(bridge.unsubscribeClient),
+		rpcserver.ReadLimit(bridge.environment.Config.MaxBodyBytes),
+	)
 	manager.SetLogger(log.NewNopLogger())
 	return http.HandlerFunc(manager.WebsocketHandler)
+}
+
+// unsubscribeClient drops the subscriptions of a disconnected client, as the CometBFT node does, so they do not count against the client limit.
+func (bridge *Bridge) unsubscribeClient(remoteAddress string) {
+	_ = bridge.bus.UnsubscribeAll(context.Background(), remoteAddress)
 }
 
 func (bridge *Bridge) subscribe(ctx *rpctypes.Context, query string) (*ctypes.ResultSubscribe, error) {
 	if err := bridge.checkQuery(query); err != nil {
 		return nil, err
 	}
-	return bridge.environment.Subscribe(ctx, query)
+	result, err := bridge.environment.Subscribe(ctx, query)
+	if err == nil && bridge.onSubscribed != nil {
+		bridge.onSubscribed()
+	}
+	return result, err
 }
 
 // checkQuery accepts a query only when it is a Tx query with at least one condition on an allowed event type, so that it matches exactly what the bridge publishes.
