@@ -11,42 +11,42 @@ func (k msgServer) PoCChallengeStoreCommit(goCtx context.Context, msg *types.Msg
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.PoCChallengeStoreCommit(goCtx, msg)
+	return k.pocUnit().PoCChallengeStoreCommit(goCtx, msg)
 }
 
 func (k msgServer) SubmitPoCChallengeValidations(goCtx context.Context, msg *types.MsgSubmitPoCChallengeValidations) (*types.MsgSubmitPoCChallengeValidationsResponse, error) {
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitPoCChallengeValidations(goCtx, msg)
+	return k.pocUnit().SubmitPoCChallengeValidations(goCtx, msg)
 }
 
 func (k msgServer) SetPoCDelegation(ctx context.Context, msg *types.MsgSetPoCDelegation) (*types.MsgSetPoCDelegationResponse, error) {
 	if err := k.CheckPermission(ctx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.HandleSetPoCDelegation(ctx, msg)
+	return k.pocUnit().HandleSetPoCDelegation(ctx, msg)
 }
 
 func (k msgServer) RefusePoCDelegation(ctx context.Context, msg *types.MsgRefusePoCDelegation) (*types.MsgRefusePoCDelegationResponse, error) {
 	if err := k.CheckPermission(ctx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.RefusePoCDelegation(ctx, msg)
+	return k.pocUnit().RefusePoCDelegation(ctx, msg)
 }
 
 func (k msgServer) DeclarePoCIntent(ctx context.Context, msg *types.MsgDeclarePoCIntent) (*types.MsgDeclarePoCIntentResponse, error) {
 	if err := k.CheckPermission(ctx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.DeclarePoCIntent(ctx, msg)
+	return k.pocUnit().DeclarePoCIntent(ctx, msg)
 }
 
 func (k msgServer) PoCV2StoreCommit(goCtx context.Context, msg *types.MsgPoCV2StoreCommit) (*types.MsgPoCV2StoreCommitResponse, error) {
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.HandlePoCV2StoreCommit(goCtx, msg)
+	return k.pocUnit().HandlePoCV2StoreCommit(goCtx, msg)
 }
 
 func (k msgServer) MLNodeWeightDistribution(goCtx context.Context, msg *types.MsgMLNodeWeightDistribution) (*types.MsgMLNodeWeightDistributionResponse, error) {
@@ -57,7 +57,7 @@ func (k msgServer) MLNodeWeightDistribution(goCtx context.Context, msg *types.Ms
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.HandleMLNodeWeightDistribution(goCtx, msg)
+	return k.pocUnit().HandleMLNodeWeightDistribution(goCtx, msg)
 }
 
 func (k msgServer) SubmitPocValidationsV2(goCtx context.Context, msg *types.MsgSubmitPocValidationsV2) (*types.MsgSubmitPocValidationsV2Response, error) {
@@ -74,19 +74,19 @@ func (k msgServer) SubmitPocValidationsV2(goCtx context.Context, msg *types.MsgS
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitPocValidationsV2(goCtx, msg, params)
+	return k.pocUnit().SubmitPocValidationsV2(goCtx, msg, params)
 }
 
 func (k msgServer) SubmitPocBatch(goCtx context.Context, msg *types.MsgSubmitPocBatch) (*types.MsgSubmitPocBatchResponse, error) {
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.SubmitPocBatch(goCtx, msg)
+	return k.pocUnit().SubmitPocBatch(goCtx, msg)
 }
 
 func (k msgServer) CreatePoCChallenge(goCtx context.Context, msg *types.MsgCreatePoCChallenge) (*types.MsgCreatePoCChallengeResponse, error) {
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
-	return k.Keeper.CreatePoCChallenge(goCtx, msg)
+	return k.pocUnit().CreatePoCChallenge(goCtx, msg)
 }

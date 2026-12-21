@@ -17,7 +17,7 @@ func TestCheckPoCV2StoreCommitRecheckOverlap_MissingKeyIsNotAnError(t *testing.T
 	k, goCtx, _ := keepertest.InferenceKeeperReturningMocks(t)
 	ctx := sdk.UnwrapSDKContext(goCtx).WithIsReCheckTx(true)
 
-	err := keeper.CheckPoCV2StoreCommitRecheckOverlapForTesting(k, ctx, &types.MsgPoCV2StoreCommit{
+	err := k.CheckPoCV2StoreCommitMempool(ctx, &types.MsgPoCV2StoreCommit{
 		Creator:                  testutil.Creator,
 		PocStageStartBlockHeight: 100,
 		Entries: []*types.PoCV2CommitEntry{{
@@ -38,7 +38,7 @@ func TestCheckPoCV2StoreCommitRecheckOverlap_StoreError(t *testing.T) {
 		k, ctx, 100, addr, "test-model", []byte{0xff, 0x00, 0x01},
 	))
 
-	err := keeper.CheckPoCV2StoreCommitRecheckOverlapForTesting(k, ctx, &types.MsgPoCV2StoreCommit{
+	err := k.CheckPoCV2StoreCommitMempool(ctx, &types.MsgPoCV2StoreCommit{
 		Creator:                  testutil.Creator,
 		PocStageStartBlockHeight: 100,
 		Entries: []*types.PoCV2CommitEntry{{

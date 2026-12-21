@@ -25,10 +25,6 @@ func PruneDevshardWithParamsForTesting(k Keeper, ctx sdk.Context, params types.P
 	return unit.GetDevshardPruner(params).Prune(ctx, unit, currentEpoch)
 }
 
-func CheckPoCV2StoreCommitRecheckOverlapForTesting(k Keeper, ctx sdk.Context, msg *types.MsgPoCV2StoreCommit) error {
-	return k.checkPoCV2StoreCommitRecheckOverlap(ctx, msg)
-}
-
 func (k *Keeper) SetLoggerForTesting(logger log.Logger) {
 	k.logger = logger
 }
@@ -38,7 +34,7 @@ func SetRawStoreBytesForTesting(k Keeper, ctx context.Context, key, bz []byte) e
 }
 
 func SetPoCV2StoreCommitRawBytesForTesting(k Keeper, ctx sdk.Context, startHeight int64, addr sdk.AccAddress, modelID string, bz []byte) error {
-	pk := pocV2StoreCommitKey(startHeight, addr, modelID)
+	pk := collections.Join3(startHeight, addr, modelID)
 	keyBz, err := collections.EncodeKeyWithPrefix(
 		types.PoCV2StoreCommitPrefix,
 		collections.TripleKeyCodec(collections.Int64Key, sdk.AccAddressKey, collections.StringKey),

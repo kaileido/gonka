@@ -3,7 +3,6 @@ package keeper
 import (
 	"context"
 
-	sdkerrors "cosmossdk.io/errors"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	paramsunit "github.com/productscience/inference/x/inference/params"
 	"github.com/productscience/inference/x/inference/types"
@@ -11,16 +10,6 @@ import (
 
 func (k Keeper) paramsUnit() paramsunit.Keeper {
 	return paramsunit.New(k.storeService, k.cdc, k)
-}
-
-// decodePoCCreator decodes a message creator before any blocklist comparison.
-// AccAddressFromBech32 accepts an all-uppercase spelling of the same account.
-func decodePoCCreator(creator string) (sdk.AccAddress, error) {
-	addr, err := sdk.AccAddressFromBech32(creator)
-	if err != nil {
-		return nil, sdkerrors.Wrapf(types.ErrInvalidAddress, "invalid creator address: %v", err)
-	}
-	return addr, nil
 }
 
 func (k Keeper) GetParams(ctx context.Context) (params types.Params, err error) {
