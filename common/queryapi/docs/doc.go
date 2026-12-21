@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sync"
 	"time"
 
 	"common/queryapi/v1compat"
@@ -54,6 +55,7 @@ const (
 )
 
 // Doc is one built document: the encoded /v1 body and everything served with it.
+// Source is the value NewDoc encoded; /v2 builds its body from it and nothing changes it.
 type Doc struct {
 	Key DocKey
 	// Height is the block every chain read for this document was pinned to.
@@ -68,6 +70,56 @@ type Doc struct {
 	// ETag identifies the body alone, not the height, so a poller gets a 304 while the bytes are unchanged.
 	ETag    string
 	BuiltAt time.Time
+	Source  any
+
+	encodings [encodedVariants]encodedSlot
+}
+
+// encodedVariants is how many encodings of one document /v2 keeps: the plain one and the one with proof.
+const encodedVariants = 2
+
+// EncodedBody is one encoding of a document: the bytes and their gzip form.
+type EncodedBody struct {
+	JSON []byte
+	Gzip []byte
+}
+
+type encodedSlot struct {
+	once sync.Once
+	body *EncodedBody
+	err  error
+}
+
+// Encoded returns the encoding of variant, built by encode on first use and kept for the life of the document.
+func (d *Doc) Encoded(variant int, encode func(*Doc) ([]byte, error)) (*EncodedBody, error) {
+	slot := &d.encodings[variant]
+	slot.once.Do(func() {
+		body, err := encode(d)
+		if err != nil {
+			slot.err = err
+			return
+		}
+		compressed, err := Compress(body)
+		if err != nil {
+			slot.err = err
+			return
+		}
+		slot.body = &EncodedBody{JSON: body, Gzip: compressed}
+	})
+	return slot.body, slot.err
+}
+
+// Compress returns the gzip form of body.
+func Compress(body []byte) ([]byte, error) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(body); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	return compressed.Bytes(), nil
 }
 
 // Dep is a store prefix a document reads; a commit source that reports writes by prefix uses it to find dirty documents.
@@ -94,12 +146,8 @@ func NewDoc(key DocKey, height int64, epoch uint64, freshness Freshness, complet
 	if err != nil {
 		return nil, fmt.Errorf("encode %s document: %w", key.Kind, err)
 	}
-	var compressed bytes.Buffer
-	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write(body); err != nil {
-		return nil, fmt.Errorf("compress %s document: %w", key.Kind, err)
-	}
-	if err := writer.Close(); err != nil {
+	compressed, err := Compress(body)
+	if err != nil {
 		return nil, fmt.Errorf("compress %s document: %w", key.Kind, err)
 	}
 	sum := sha256.Sum256(body)
@@ -110,8 +158,9 @@ func NewDoc(key DocKey, height int64, epoch uint64, freshness Freshness, complet
 		Freshness: freshness,
 		Complete:  complete,
 		V1:        body,
-		V1Gzip:    compressed.Bytes(),
+		V1Gzip:    compressed,
 		ETag:      fmt.Sprintf(`"%s:%s"`, key.Kind, hex.EncodeToString(sum[:])[:etagHashHexLength]),
 		BuiltAt:   builtAt,
+		Source:    value,
 	}, nil
 }

@@ -12,6 +12,7 @@ import (
 	"common/queryapi"
 	"common/queryapi/docs"
 	"common/queryapi/gen"
+	"common/queryapi/v2api"
 	"edge-api/observability"
 )
 
@@ -43,6 +44,7 @@ const (
 //   - GET /readyz  — readiness for a health-aware balancer
 //   - GET /metrics — Prometheus series, kept off the public proxy
 //   - /v1/... (queryapi: status, participants, models, epochs, BLS, etc.)
+//   - /v2/... (queryapi: the same documents in an envelope, typed by common/queryapi/openapi.v2.yaml, and the /v2/events stream)
 //
 // commits delivers the heights the chain commits. With it, the /v1 routes that read the node and repeat per height are served from documents built at the committed height, see common/queryapi/docs/README.md; nil keeps every route reading the chain per request.
 func New(chainClient *chain.Client, commits <-chan docs.CommitEvent) *Server {
@@ -71,15 +73,36 @@ func newServer(chainClient *chain.Client, commits <-chan docs.CommitEvent, now f
 	e.GET("/readyz", ready.handler)
 	e.GET("/metrics", metrics.Handler())
 
+	e.HTTPErrorHandler = v2api.ErrorHandler(e.DefaultHTTPErrorHandler)
+
 	var handlers gen.ServerInterface = queryapi.NewHandlers(chainClient)
+	var documents *queryapi.DocumentHandlers
+	sourceName := queryapi.SourceNameNone
 	if commits != nil {
-		documents := queryapi.NewDocumentHandlers(chainClient, func(height int64) queryapi.ChainClient {
+		documents = queryapi.NewDocumentHandlers(chainClient, func(height int64) queryapi.ChainClient {
 			return docs.NewChainAt(chainClient.QueryConn(), height)
 		}, now)
-		go followCommits(commits, documents)
+		sourceName = docs.SourceNameCometWebsocket
 		handlers = documents
 	}
 	gen.RegisterHandlers(e, handlers)
+
+	v2 := queryapi.NewV2Handlers(documents, sourceName, docs.SystemClock{})
+	v2.Register(e)
+	if documents != nil {
+		eventsContext, stopEvents := context.WithCancel(context.Background())
+		metrics.ObserveEvents(v2.Events())
+		e.Server.RegisterOnShutdown(func() {
+			stopEvents()
+			v2.Events().Close()
+		})
+		go func() {
+			followCommits(commits, documents)
+			stopEvents()
+			v2.Events().Close()
+		}()
+		go v2.RunEvents(eventsContext)
+	}
 
 	return &Server{Echo: e, readiness: ready}
 }
@@ -91,11 +114,17 @@ func followCommits(commits <-chan docs.CommitEvent, documents *queryapi.Document
 	}
 }
 
+// eventsPath is the one route that is a stream: it has no handler deadline, and its writes carry their own deadlines.
+const eventsPath = "/v2/events"
+
 // handlerDeadlineMiddleware bounds the request context that handlers pass to chain reads.
 func handlerDeadlineMiddleware(now func() time.Time) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			req := c.Request()
+			if req.URL.Path == eventsPath {
+				return next(c)
+			}
 			ctx, cancel := context.WithDeadline(req.Context(), now().Add(handlerDeadline))
 			defer cancel()
 			c.SetRequest(req.WithContext(ctx))

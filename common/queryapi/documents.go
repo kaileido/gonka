@@ -42,6 +42,7 @@ var (
 // DocumentHandlers serves the epoch clock, the epoch participants, the participants list and the routes of documents_routes.go from documents built at a committed height and stored as encoded bytes.
 // Until the first commit is known it serves exactly as Handlers does.
 // The documents go through the same sharedRead limits as Handlers: one load per key, a bounded number of loads and keys, a busy answer for a slow node.
+// The commitFeed field hands committed heights to the /v2 event worker and is nil until NewV2Handlers sets it; a height that finds it full is dropped, and the worker sees the gap.
 type DocumentHandlers struct {
 	*Handlers
 	chainAt func(height int64) ChainClient
@@ -57,6 +58,8 @@ type DocumentHandlers struct {
 	epochNumbers *sharedRead[uint64]
 	// reads holds the documents of the routes in documents_routes.go, one read per kind.
 	reads map[docs.DocKind]*sharedRead[*docs.Doc]
+
+	commitFeed chan docs.CommitEvent
 }
 
 var _ gen.ServerInterface = (*DocumentHandlers)(nil)
@@ -86,6 +89,15 @@ func (d *DocumentHandlers) MarkDirty(event docs.CommitEvent) {
 	if event.Height > d.committed.Load() {
 		d.committedAt.Store(d.now().UnixNano())
 		d.committed.Store(event.Height)
+	} else if !event.Resync {
+		return
+	}
+	if d.commitFeed == nil {
+		return
+	}
+	select {
+	case d.commitFeed <- event:
+	default:
 	}
 }
 
@@ -105,17 +117,22 @@ func (d *DocumentHandlers) GetEpoch(ctx echo.Context, epoch string) error {
 	if height == 0 || epoch != "latest" {
 		return d.Handlers.GetEpoch(ctx, epoch)
 	}
-	doc, err := d.epochLatest.get(ctx.Request().Context(), heightKey(height), func(loadCtx context.Context) (*docs.Doc, error) {
+	doc, err := d.epochLatestDocument(ctx.Request().Context(), height)
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
+
+// epochLatestDocument is the epoch clock document at height.
+func (d *DocumentHandlers) epochLatestDocument(ctx context.Context, height int64) (*docs.Doc, error) {
+	return d.epochLatest.get(ctx, heightKey(height), func(loadCtx context.Context) (*docs.Doc, error) {
 		response, err := buildEpochResponse(loadCtx, d.chainAt(height))
 		if err != nil {
 			return nil, err
 		}
 		return docs.NewDoc(docs.DocKey{Kind: docs.KindEpochLatest}, height, response.LatestEpoch.Index, docs.Block, true, response, d.now())
 	})
-	if err != nil {
-		return sharedReadError(ctx, err)
-	}
-	return docs.Serve(ctx, doc)
 }
 
 func (d *DocumentHandlers) GetParticipants(ctx echo.Context) error {
@@ -123,17 +140,22 @@ func (d *DocumentHandlers) GetParticipants(ctx echo.Context) error {
 	if height == 0 {
 		return d.Handlers.GetParticipants(ctx)
 	}
-	doc, err := d.participants.get(ctx.Request().Context(), "all", func(loadCtx context.Context) (*docs.Doc, error) {
+	doc, err := d.participantsDocument(ctx.Request().Context(), height)
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
+
+// participantsDocument is the participants list document, built at height unless a younger one is still held.
+func (d *DocumentHandlers) participantsDocument(ctx context.Context, height int64) (*docs.Doc, error) {
+	return d.participants.get(ctx, "all", func(loadCtx context.Context) (*docs.Doc, error) {
 		response, err := scanParticipantsFrom(loadCtx, d.chainAt(height))
 		if err != nil {
 			return nil, err
 		}
 		return docs.NewDoc(docs.DocKey{Kind: docs.KindParticipantsAll}, height, 0, docs.Block, true, response, d.now())
 	})
-	if err != nil {
-		return sharedReadError(ctx, err)
-	}
-	return docs.Serve(ctx, doc)
 }
 
 func (d *DocumentHandlers) GetEpochParticipants(ctx echo.Context, epochString string) error {
@@ -141,17 +163,24 @@ func (d *DocumentHandlers) GetEpochParticipants(ctx echo.Context, epochString st
 	if height == 0 {
 		return d.Handlers.GetEpochParticipants(ctx, epochString)
 	}
-	reqCtx := ctx.Request().Context()
+	doc, err := d.epochParticipantsDocument(ctx.Request().Context(), epochString, height)
+	if err != nil {
+		return sharedReadError(ctx, err)
+	}
+	return docs.Serve(ctx, doc)
+}
 
-	// A number is parsed, and a bad one refused, before any chain read.
+// epochParticipantsDocument is the participants document of epochString, a number or "current", at height.
+// A bad number is refused before any chain read, with an HTTP error.
+func (d *DocumentHandlers) epochParticipantsDocument(reqCtx context.Context, epochString string, height int64) (*docs.Doc, error) {
 	var epoch uint64
 	if epochString != "current" {
 		parsed, err := getEpochFromParam(reqCtx, epochString, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if parsed == 0 {
-			return echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+			return nil, echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
 		}
 		epoch = parsed
 	}
@@ -160,7 +189,7 @@ func (d *DocumentHandlers) GetEpochParticipants(ctx echo.Context, epochString st
 	current, currentErr := d.currentEpochAt(reqCtx, height)
 	if epochString == "current" {
 		if currentErr != nil {
-			return sharedReadError(ctx, currentErr)
+			return nil, currentErr
 		}
 		epoch = current
 	}
@@ -172,11 +201,7 @@ func (d *DocumentHandlers) GetEpochParticipants(ctx echo.Context, epochString st
 	case epoch < current:
 		class = epochPast
 	}
-	doc, err := d.epochs.get(reqCtx, epoch, height, class, d.chainAt(height))
-	if err != nil {
-		return sharedReadError(ctx, err)
-	}
-	return docs.Serve(ctx, doc)
+	return d.epochs.get(reqCtx, epoch, height, class, d.chainAt(height))
 }
 
 // currentEpochAt reads the chain's current epoch number at height, once per height.

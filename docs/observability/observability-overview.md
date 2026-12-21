@@ -251,6 +251,8 @@ Edge API serves `GET /metrics` on its own listener (`EDGE_API_PORT`, 18080 in `d
 | --- | --- | --- | --- |
 | `edgeapi_http_requests_total` | counter | `route`, `code` | Requests by route pattern and final HTTP status, including panics turned into 500 and returned errors. |
 | `edgeapi_http_duration_seconds` | histogram | `route` | Request duration by route pattern. The top bucket is the handler deadline. |
+| `edgeapi_events_subscribers` | gauge | none | Open `GET /v2/events` streams. Registered only with a commit source. The stream's duration is not recorded in `edgeapi_http_duration_seconds`. |
+| `edgeapi_events_dropped_total` | counter | none | `/v2/events` streams dropped because the client fell 256 events behind or stopped reading. |
 | `edgeapi_node_reads_total` | counter | `route`, `method` | Reads sent to the chain node by route pattern and gRPC method, one per attempt. A read that a shared load started for an earlier request is credited to the route that started it. `/readyz` counts its own probe reads. |
 
 `route` is the registered route pattern, for example `/v1/epochs/:epoch/participants`; a path no route claimed is `unmatched`, so a raw URL never becomes a label value.

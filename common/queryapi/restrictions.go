@@ -46,15 +46,21 @@ func buildRestrictionsExemptions(reqCtx context.Context, c ChainClient) (*restri
 
 // Ported from decentralized-api/internal/server/public/restrictions_handlers.go:29
 func (h *Handlers) GetRestrictionsExemptionUsage(ctx echo.Context, id string, account string) error {
-	response, err := h.chain.RestrictionsQueryClient().ExemptionUsage(
-		ctx.Request().Context(),
-		&restrictionstypes.QueryExemptionUsageRequest{
-			ExemptionId:    id,
-			AccountAddress: account,
-		},
-	)
+	response, err := buildExemptionUsage(ctx.Request().Context(), h.chain, id, account)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
 	}
 	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+// buildExemptionUsage reads how much of an exemption an account used; its errors are HTTP errors.
+func buildExemptionUsage(ctx context.Context, c ChainClient, id, account string) (*restrictionstypes.QueryExemptionUsageResponse, error) {
+	response, err := c.RestrictionsQueryClient().ExemptionUsage(ctx, &restrictionstypes.QueryExemptionUsageRequest{
+		ExemptionId:    id,
+		AccountAddress: account,
+	})
+	if err != nil {
+		return nil, grpcErrorToHTTP(err)
+	}
+	return response, nil
 }

@@ -1,0 +1,813 @@
+openapi: "3.0.3"
+info:
+  title: query-api v2
+  version: "2.0.0"
+  description: >-
+    Typed read API over documents built at one committed height. Every answer is an envelope with the height its data was read at and the epoch it belongs to (0 when it belongs to none).
+    Errors are application/problem+json. The ETag is weak and names the data and the epoch, not the height. Messages of the chain are written as protobuf JSON: int64 as numbers, enums as names, bytes as base64.
+    Chain-owned messages list the properties edge-api relies on and allow others, so a chain release that adds a field is not a breaking change.
+servers:
+  - url: http://localhost:18080
+
+paths:
+  /v2/status:
+    get:
+      operationId: getStatus
+      summary: Whether documents are being built and the committed height they are built at.
+      responses:
+        "200": { $ref: "#/components/responses/StatusOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+  /v2/versions:
+    get:
+      operationId: getVersions
+      summary: Versions of this API and of the chain node.
+      responses:
+        "200": { $ref: "#/components/responses/VersionsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/epochs/current:
+    get:
+      operationId: getCurrentEpoch
+      summary: The epoch clock at the committed height.
+      responses:
+        "200": { $ref: "#/components/responses/EpochOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/epochs/{epoch}/participants:
+    get:
+      operationId: getEpochParticipants
+      summary: The participants of an epoch; with proof=true also the proof, the validators and the signed header that carries the app hash.
+      parameters:
+        - name: epoch
+          in: path
+          required: true
+          schema: { type: string, pattern: "^(current|[1-9][0-9]*)$" }
+        - name: proof
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200": { $ref: "#/components/responses/EpochParticipantsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/participants:
+    get:
+      operationId: getParticipants
+      summary: One page of all participants with their balances; every page of one walk is read at one height.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200": { $ref: "#/components/responses/ParticipantsPageOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/participants/{address}:
+    get:
+      operationId: getParticipant
+      summary: The account of one participant.
+      parameters:
+        - { name: address, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/AccountOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/models:
+    get:
+      operationId: getModels
+      summary: The active models.
+      responses:
+        "200": { $ref: "#/components/responses/ModelsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/pricing:
+    get:
+      operationId: getPricing
+      summary: The price per token of each active model.
+      responses:
+        "200": { $ref: "#/components/responses/PricingOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/governance/models:
+    get:
+      operationId: getGovernanceModels
+      summary: The models registered through governance.
+      responses:
+        "200": { $ref: "#/components/responses/GovernanceModelsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/restrictions:
+    get:
+      operationId: getRestrictions
+      summary: Whether transfer restrictions are active.
+      responses:
+        "200": { $ref: "#/components/responses/RestrictionsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/restrictions/exemptions:
+    get:
+      operationId: getRestrictionExemptions
+      summary: The transfer exemptions.
+      responses:
+        "200": { $ref: "#/components/responses/ExemptionsOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/restrictions/exemptions/{id}/usage/{account}:
+    get:
+      operationId: getRestrictionExemptionUsage
+      summary: How much of an exemption an account used.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: account, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { $ref: "#/components/responses/ExemptionUsageOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/bridge/addresses:
+    get:
+      operationId: getBridgeAddresses
+      summary: The bridge addresses of one chain.
+      parameters:
+        - { name: chain, in: query, required: true, schema: { type: string, pattern: "^[a-z0-9-]{1,32}$" } }
+      responses:
+        "200": { $ref: "#/components/responses/BridgeOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/bls/epochs/{id}:
+    get:
+      operationId: getBLSEpoch
+      summary: The BLS key generation of an epoch with its uncompressed keys.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200": { $ref: "#/components/responses/BLSEpochOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/bls/signatures/{id}:
+    get:
+      operationId: getBLSSignature
+      summary: A BLS signing request by its hex request id; signing_request is null for an unknown id.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^([0-9a-fA-F]{2})*$" } }
+      responses:
+        "200": { $ref: "#/components/responses/BLSSignatureOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/poc/batches:
+    get:
+      operationId: getPoCBatches
+      summary: The PoC batches of the stage that starts at a block height.
+      parameters:
+        - { name: height, in: query, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        "200": { $ref: "#/components/responses/PoCBatchesOk" }
+        "304": { $ref: "#/components/responses/NotModified" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v2/events:
+    get:
+      operationId: getEvents
+      summary: >-
+        Server-sent events: a height event per committed height, a doc event for each document of the eager list whose content changed at it, and a resync event when events may have been missed, which includes heights committed while no stream was open.
+        The id of an event is its height; Last-Event-ID resumes within the replay window and gets a resync event outside it. Doc events of a height come before its height event.
+      parameters:
+        - { name: Last-Event-ID, in: header, schema: { type: integer, format: int64, minimum: 0 } }
+      responses:
+        "200":
+          description: An event stream; see EventHeight, EventDocument and EventResync for the data of each event.
+          content:
+            text/event-stream: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+components:
+  headers:
+    ETag: { description: Weak validator of the data and the epoch., schema: { type: string } }
+    XBlockHeight: { description: The height the answer was read at., schema: { type: integer, format: int64 } }
+    XEpoch: { description: The epoch the answer belongs to., schema: { type: integer, format: int64 } }
+    CacheControl: { schema: { type: string } }
+    RetryAfter: { schema: { type: integer } }
+  responses:
+    NotModified:
+      description: The ETag still names the data; X-Block-Height says the height it was checked at.
+      headers:
+        ETag: { $ref: "#/components/headers/ETag" }
+        X-Block-Height: { $ref: "#/components/headers/XBlockHeight" }
+        X-Epoch: { $ref: "#/components/headers/XEpoch" }
+    BadRequest: &problem
+      description: The request is not valid.
+      content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
+    NotFound:
+      <<: *problem
+      description: Nothing answers to the request.
+    Unavailable:
+      <<: *problem
+      description: not_ready before the first committed height or with commit source none, busy under load, upstream_unavailable when the node cannot answer.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+    StatusOk: &ok
+      description: The data in an envelope.
+      headers: &okHeaders
+        ETag: { $ref: "#/components/headers/ETag" }
+        X-Block-Height: { $ref: "#/components/headers/XBlockHeight" }
+        X-Epoch: { $ref: "#/components/headers/XEpoch" }
+        Cache-Control: { $ref: "#/components/headers/CacheControl" }
+      content: { application/json: { schema: { $ref: "#/components/schemas/StatusResponse" } } }
+    VersionsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/VersionsResponse" } } } }
+    EpochOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/EpochResponse" } } } }
+    EpochParticipantsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/EpochParticipantsResponse" } } } }
+    ParticipantsPageOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/ParticipantsPageResponse" } } } }
+    AccountOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/AccountResponse" } } } }
+    ModelsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/ModelsResponse" } } } }
+    PricingOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/PricingResponse" } } } }
+    GovernanceModelsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/GovernanceModelsResponse" } } } }
+    RestrictionsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/RestrictionsResponse" } } } }
+    ExemptionsOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/ExemptionsResponse" } } } }
+    ExemptionUsageOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/ExemptionUsageResponse" } } } }
+    BridgeOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/BridgeResponse" } } } }
+    BLSEpochOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/BLSEpochResponse" } } } }
+    BLSSignatureOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/BLSSignatureResponse" } } } }
+    PoCBatchesOk: { <<: *ok, content: { application/json: { schema: { $ref: "#/components/schemas/PoCBatchesResponse" } } } }
+
+  schemas:
+    Int64: { type: integer, format: int64 }
+    Uint64: { type: integer, format: int64, minimum: 0 }
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, description: "https://gonka.ai/errors/<code>; codes: not_found, invalid_argument, not_ready, upstream_unavailable, busy, too_large." }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        height: { $ref: "#/components/schemas/Int64" }
+    Envelope:
+      type: object
+      required: [height, epoch]
+      properties:
+        height: { $ref: "#/components/schemas/Int64" }
+        epoch: { $ref: "#/components/schemas/Uint64" }
+    StatusResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties: { data: { $ref: "#/components/schemas/Status" } }
+    Status:
+      type: object
+      required: [height, source, ready]
+      properties:
+        height: { $ref: "#/components/schemas/Int64" }
+        source: { type: string, enum: [comet-ws, none] }
+        ready: { type: boolean }
+    VersionsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties: { data: { $ref: "#/components/schemas/Versions" } }
+    Versions:
+      type: object
+      required: [api_version, node_version]
+      properties:
+        api_version: { $ref: "#/components/schemas/Version" }
+        node_version: { $ref: "#/components/schemas/Version" }
+    Version:
+      type: object
+      required: [application_name, version, commit]
+      properties:
+        application_name: { type: string }
+        version: { type: string }
+        commit: { type: string }
+
+    EpochResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties: { data: { $ref: "#/components/schemas/Epoch" } }
+    Epoch:
+      type: object
+      required: [block_height, epoch_params, epoch_stages, next_epoch_stages, is_confirmation_poc_active, latest_epoch, phase]
+      properties:
+        block_height: { $ref: "#/components/schemas/Int64" }
+        epoch_params: { $ref: "#/components/schemas/EpochParams" }
+        epoch_stages: { $ref: "#/components/schemas/EpochStages" }
+        next_epoch_stages: { $ref: "#/components/schemas/EpochStages" }
+        is_confirmation_poc_active: { type: boolean }
+        latest_epoch:
+          type: object
+          required: [index, poc_start_block_height]
+          properties:
+            index: { $ref: "#/components/schemas/Uint64" }
+            poc_start_block_height: { $ref: "#/components/schemas/Int64" }
+        phase: { type: string }
+        active_confirmation_poc_event: { $ref: "#/components/schemas/ConfirmationPoCEvent" }
+    EpochParams:
+      type: object
+      description: The chain's EpochParams message.
+      required: [epoch_length, epoch_multiplier, epoch_shift]
+      additionalProperties: true
+      properties:
+        epoch_length: { $ref: "#/components/schemas/Int64" }
+        epoch_multiplier: { $ref: "#/components/schemas/Int64" }
+        epoch_shift: { $ref: "#/components/schemas/Int64" }
+        default_unit_of_compute_price: { $ref: "#/components/schemas/Int64" }
+        poc_stage_duration: { $ref: "#/components/schemas/Int64" }
+        poc_exchange_duration: { $ref: "#/components/schemas/Int64" }
+        poc_validation_delay: { $ref: "#/components/schemas/Int64" }
+        poc_validation_duration: { $ref: "#/components/schemas/Int64" }
+        set_new_validators_delay: { $ref: "#/components/schemas/Int64" }
+        inference_validation_cutoff: { $ref: "#/components/schemas/Int64" }
+        inference_pruning_epoch_threshold: { $ref: "#/components/schemas/Int64" }
+        inference_pruning_max: { $ref: "#/components/schemas/Int64" }
+        poc_pruning_max: { $ref: "#/components/schemas/Int64" }
+        poc_slot_allocation: { $ref: "#/components/schemas/Decimal" }
+        confirmation_poc_safety_window: { $ref: "#/components/schemas/Int64" }
+    Decimal:
+      type: object
+      required: [value, exponent]
+      properties:
+        value: { $ref: "#/components/schemas/Int64" }
+        exponent: { type: integer }
+    EpochStages:
+      type: object
+      description: The chain's EpochStages message.
+      required: [epoch_index, poc_start, next_poc_start]
+      additionalProperties: true
+      properties:
+        epoch_index: { $ref: "#/components/schemas/Uint64" }
+        poc_start: { $ref: "#/components/schemas/Int64" }
+        poc_generation_wind_down: { $ref: "#/components/schemas/Int64" }
+        poc_generation_end: { $ref: "#/components/schemas/Int64" }
+        poc_validation_start: { $ref: "#/components/schemas/Int64" }
+        poc_validation_wind_down: { $ref: "#/components/schemas/Int64" }
+        poc_validation_end: { $ref: "#/components/schemas/Int64" }
+        set_new_validators: { $ref: "#/components/schemas/Int64" }
+        claim_money: { $ref: "#/components/schemas/Int64" }
+        inference_validation_cutoff: { $ref: "#/components/schemas/Int64" }
+        next_poc_start: { $ref: "#/components/schemas/Int64" }
+        poc_exchange_window: { $ref: "#/components/schemas/Window" }
+        poc_validation_exchange_window: { $ref: "#/components/schemas/Window" }
+    Window:
+      type: object
+      required: [start, end]
+      properties:
+        start: { $ref: "#/components/schemas/Int64" }
+        end: { $ref: "#/components/schemas/Int64" }
+    ConfirmationPoCEvent:
+      type: object
+      description: The chain's ConfirmationPoCEvent message.
+      required: [epoch_index, phase, trigger_height]
+      additionalProperties: true
+      properties:
+        epoch_index: { $ref: "#/components/schemas/Uint64" }
+        event_sequence: { $ref: "#/components/schemas/Uint64" }
+        trigger_height: { $ref: "#/components/schemas/Int64" }
+        generation_start_height: { $ref: "#/components/schemas/Int64" }
+        phase: { type: string }
+        poc_seed_block_hash: { type: string }
+
+    EpochParticipantsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties: { data: { $ref: "#/components/schemas/EpochParticipants" } }
+    EpochParticipants:
+      type: object
+      required: [active_participants, addresses, active_participants_bytes, excluded_participants]
+      properties:
+        active_participants: { $ref: "#/components/schemas/ActiveParticipants" }
+        addresses: { type: array, items: { type: string } }
+        active_participants_bytes: { type: string, description: Hex of the stored value the proof covers. }
+        excluded_participants:
+          type: array
+          items:
+            type: object
+            required: [address, exclusion_block_height, reason]
+            properties:
+              address: { type: string }
+              exclusion_block_height: { $ref: "#/components/schemas/Int64" }
+              reason: { type: string }
+        proof_ops: { $ref: "#/components/schemas/ProofOps" }
+        validators: { type: array, items: { $ref: "#/components/schemas/Validator" } }
+        signed_header: { $ref: "#/components/schemas/SignedHeader" }
+    ActiveParticipants:
+      type: object
+      description: The chain's ActiveParticipants message.
+      required: [participants, epoch_id, created_at_block_height]
+      additionalProperties: true
+      properties:
+        participants: { type: array, items: { $ref: "#/components/schemas/ActiveParticipant" } }
+        epoch_group_id: { $ref: "#/components/schemas/Uint64" }
+        poc_start_block_height: { $ref: "#/components/schemas/Int64" }
+        effective_block_height: { $ref: "#/components/schemas/Int64" }
+        created_at_block_height: { $ref: "#/components/schemas/Int64" }
+        epoch_id: { $ref: "#/components/schemas/Uint64" }
+        cap_weight_applied: { type: boolean }
+    ActiveParticipant:
+      type: object
+      required: [index, validator_key, weight, inference_url]
+      additionalProperties: true
+      properties:
+        index: { type: string }
+        validator_key: { type: string, description: Base64 of the validator public key. }
+        weight: { $ref: "#/components/schemas/Int64" }
+        inference_url: { type: string }
+        models: { type: array, nullable: true, items: { type: string } }
+        cap_weight: { $ref: "#/components/schemas/Int64" }
+        ml_nodes: { type: array, nullable: true, items: { $ref: "#/components/schemas/ModelMLNodes" } }
+    ModelMLNodes:
+      type: object
+      properties:
+        ml_nodes:
+          type: array
+          items:
+            type: object
+            required: [node_id]
+            additionalProperties: true
+            properties:
+              node_id: { type: string }
+              throughput: { $ref: "#/components/schemas/Int64" }
+              poc_weight: { $ref: "#/components/schemas/Int64" }
+    ProofOps:
+      type: object
+      required: [ops]
+      properties:
+        ops:
+          type: array
+          items:
+            type: object
+            required: [type, key, data]
+            properties:
+              type: { type: string }
+              key: { type: string, format: byte }
+              data: { type: string, format: byte }
+    Validator:
+      type: object
+      required: [address, pub_key, voting_power, proposer_priority]
+      properties:
+        address: { type: string }
+        pub_key: { type: string, format: byte }
+        voting_power: { $ref: "#/components/schemas/Int64" }
+        proposer_priority: { $ref: "#/components/schemas/Int64" }
+    SignedHeader:
+      type: object
+      description: The header of the block after the epoch's creation height, which holds the app hash the proof is checked against, and the commit of the block before it.
+      required: [header, commit]
+      properties:
+        header: { $ref: "#/components/schemas/BlockHeader" }
+        commit: { $ref: "#/components/schemas/Commit" }
+    BlockHeader:
+      type: object
+      required: [version, chain_id, height, time, last_block_id, app_hash, proposer_address]
+      additionalProperties: true
+      properties:
+        version: { type: object, properties: { block: { type: integer }, app: { type: integer } } }
+        chain_id: { type: string }
+        height: { $ref: "#/components/schemas/Int64" }
+        time: { type: string, format: date-time }
+        last_block_id: { $ref: "#/components/schemas/BlockID" }
+        last_commit_hash: { type: string }
+        data_hash: { type: string }
+        validators_hash: { type: string }
+        next_validators_hash: { type: string }
+        consensus_hash: { type: string }
+        app_hash: { type: string }
+        last_results_hash: { type: string }
+        evidence_hash: { type: string }
+        proposer_address: { type: string }
+    BlockID:
+      type: object
+      required: [hash, parts]
+      properties:
+        hash: { type: string }
+        parts:
+          type: object
+          required: [total, hash]
+          properties: { total: { type: integer }, hash: { type: string } }
+    Commit:
+      type: object
+      required: [height, round, block_id, signatures]
+      properties:
+        height: { $ref: "#/components/schemas/Int64" }
+        round: { type: integer }
+        block_id: { $ref: "#/components/schemas/BlockID" }
+        signatures:
+          type: array
+          nullable: true
+          items:
+            type: object
+            required: [block_id_flag, validator_address, timestamp, signature]
+            properties:
+              block_id_flag: { type: integer }
+              validator_address: { type: string }
+              timestamp: { type: string, format: date-time }
+              signature: { type: string, format: byte, nullable: true }
+
+    ParticipantsPageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties: { data: { $ref: "#/components/schemas/ParticipantsPage" } }
+    ParticipantsPage:
+      type: object
+      required: [participants]
+      properties:
+        participants:
+          type: array
+          items:
+            type: object
+            required: [id, url, coins_owed, refunds_owed, balance, voting_power, reputation]
+            properties:
+              id: { type: string }
+              url: { type: string }
+              coins_owed: { $ref: "#/components/schemas/Int64" }
+              refunds_owed: { $ref: "#/components/schemas/Int64" }
+              balance: { $ref: "#/components/schemas/Int64" }
+              voting_power: { $ref: "#/components/schemas/Int64" }
+              reputation: { type: number }
+        next_cursor: { type: string, description: Absent on the last page. }
+    AccountResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [pubkey, balance, denom]
+              properties:
+                pubkey: { type: string }
+                balance: { $ref: "#/components/schemas/Int64" }
+                denom: { type: string }
+
+    ModelsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [object, data]
+              properties:
+                object: { type: string }
+                data:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, name, created, input_modalities, output_modalities, context_length, max_output_length]
+                    properties:
+                      object: { type: string }
+                      id: { type: string }
+                      hugging_face_id: { type: string }
+                      name: { type: string }
+                      created: { $ref: "#/components/schemas/Int64" }
+                      description: { type: string }
+                      input_modalities: { type: array, items: { type: string } }
+                      output_modalities: { type: array, items: { type: string } }
+                      quantization: { type: string }
+                      context_length: { $ref: "#/components/schemas/Uint64" }
+                      max_output_length: { $ref: "#/components/schemas/Uint64" }
+    PricingResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [unit_of_compute_price, dynamic_pricing_enabled, models]
+              properties:
+                unit_of_compute_price: { $ref: "#/components/schemas/Uint64" }
+                dynamic_pricing_enabled: { type: boolean }
+                models:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, price_per_token, units_of_compute_per_token]
+                    properties:
+                      id: { type: string }
+                      price_per_token: { $ref: "#/components/schemas/Uint64" }
+                      units_of_compute_per_token: { $ref: "#/components/schemas/Uint64" }
+                      capacity: { type: integer }
+    GovernanceModelsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [models]
+              properties:
+                models:
+                  type: array
+                  items:
+                    type: object
+                    description: The chain's Model message.
+                    required: [id]
+                    additionalProperties: true
+                    properties:
+                      proposed_by: { type: string }
+                      id: { type: string }
+                      units_of_compute_per_token: { $ref: "#/components/schemas/Uint64" }
+                      context_window: { $ref: "#/components/schemas/Uint64" }
+                      quantization: { type: string }
+                      hf_repo: { type: string }
+                      hf_commit: { type: string }
+                      model_args: { type: array, items: { type: string } }
+                      v_ram: { $ref: "#/components/schemas/Uint64" }
+                      throughput_per_nonce: { $ref: "#/components/schemas/Uint64" }
+                      validation_threshold: { $ref: "#/components/schemas/Decimal" }
+
+    RestrictionsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [is_active]
+              properties:
+                is_active: { type: boolean }
+                restriction_end_block: { $ref: "#/components/schemas/Uint64" }
+                current_block_height: { $ref: "#/components/schemas/Uint64" }
+                remaining_blocks: { $ref: "#/components/schemas/Uint64" }
+    ExemptionsResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [exemptions]
+              properties:
+                exemptions:
+                  type: array
+                  nullable: true
+                  items:
+                    type: object
+                    required: [exemption_id, from_address, to_address, max_amount]
+                    properties:
+                      exemption_id: { type: string }
+                      from_address: { type: string }
+                      to_address: { type: string }
+                      max_amount: { type: string }
+                      usage_limit: { $ref: "#/components/schemas/Uint64" }
+                      expiry_block: { $ref: "#/components/schemas/Uint64" }
+                      justification: { type: string }
+    ExemptionUsageResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              properties:
+                usage_entries:
+                  type: array
+                  nullable: true
+                  items:
+                    type: object
+                    required: [exemption_id, account_address, usage_count]
+                    properties:
+                      exemption_id: { type: string }
+                      account_address: { type: string }
+                      usage_count: { $ref: "#/components/schemas/Uint64" }
+    BridgeResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [chain_id, chain_name, addresses]
+              properties:
+                chain_id: { type: string }
+                chain_name: { type: string }
+                addresses: { type: array, nullable: true, items: { type: string } }
+
+    BLSEpochResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [epoch_data, group_public_key_uncompressed_256, validation_signature_uncompressed_128]
+              properties:
+                epoch_data:
+                  type: object
+                  description: The chain's EpochBLSData message.
+                  required: [epoch_id, dkg_phase]
+                  additionalProperties: true
+                  properties:
+                    epoch_id: { $ref: "#/components/schemas/Uint64" }
+                    dkg_phase: { type: string }
+                    group_public_key: { type: string, format: byte }
+                    validation_signature: { type: string, format: byte }
+                    i_total_slots: { $ref: "#/components/schemas/Uint64" }
+                    t_slots_degree: { $ref: "#/components/schemas/Uint64" }
+                group_public_key_uncompressed_256: { type: string, format: byte, nullable: true }
+                validation_signature_uncompressed_128: { type: string, format: byte, nullable: true }
+    BLSSignatureResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [signing_request, uncompressed_signature_128]
+              properties:
+                signing_request:
+                  type: object
+                  nullable: true
+                  description: The chain's ThresholdSigningRequest message.
+                  additionalProperties: true
+                  properties:
+                    request_id: { type: string, format: byte }
+                    status: { type: string }
+                    final_signature: { type: string, format: byte, nullable: true }
+                uncompressed_signature_128: { type: string, format: byte, nullable: true }
+    PoCBatchesResponse:
+      allOf:
+        - $ref: "#/components/schemas/Envelope"
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [poc_batch]
+              properties:
+                poc_batch:
+                  type: array
+                  items:
+                    type: object
+                    required: [participant, poc_batch]
+                    additionalProperties: true
+                    properties:
+                      participant: { type: string }
+                      pub_key: { type: string }
+                      hex_pub_key: { type: string }
+                      poc_batch:
+                        type: array
+                        items:
+                          type: object
+                          required: [participant_address, poc_stage_start_block_height, batch_id]
+                          additionalProperties: true
+                          properties:
+                            participant_address: { type: string }
+                            poc_stage_start_block_height: { $ref: "#/components/schemas/Int64" }
+                            received_at_block_height: { $ref: "#/components/schemas/Int64" }
+                            nonces: { type: array, nullable: true, items: { $ref: "#/components/schemas/Int64" } }
+                            dist: { type: array, nullable: true, items: { type: number } }
+                            batch_id: { type: string }
+                            node_id: { type: string }
+
+    EventHeight:
+      type: object
+      description: Data of a height event.
+      required: [height, source]
+      properties:
+        height: { $ref: "#/components/schemas/Int64" }
+        time: { type: string, format: date-time }
+        source: { type: string }
+    EventDocument:
+      type: object
+      description: Data of a doc event; etag is the ETag of the document's default representation, the one without proof.
+      required: [kind, arg, height, etag]
+      properties:
+        kind: { type: string, enum: [epoch.participants] }
+        arg: { type: string }
+        height: { $ref: "#/components/schemas/Int64" }
+        etag: { type: string }
+    EventResync:
+      type: object
+      description: Data of a resync event, which carries no id.
+      required: [from, reason]
+      properties:
+        from: { $ref: "#/components/schemas/Int64" }
+        reason: { type: string }

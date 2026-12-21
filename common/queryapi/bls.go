@@ -110,17 +110,35 @@ func (h *Handlers) GetBLSSignature(ctx echo.Context, requestId string) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "Invalid request ID format (must be hex-encoded)")
 	}
+	signature, err := buildBLSSignature(ctx.Request().Context(), h.chain, requestIDBytes)
+	if err != nil {
+		return err
+	}
+	if !signature.found {
+		// Match 0.2.14 wire shape (omitempty on gen.BLSSignatureResponse would emit {}).
+		return v1compat.Write(ctx, http.StatusOK, map[string]any{"signing_request": nil})
+	}
+	return v1compat.Write(ctx, http.StatusOK, map[string]any{
+		"signing_request":            signature.request,
+		"uncompressed_signature_128": signature.uncompressed,
+	})
+}
 
-	res, err := h.chain.BLSQueryClient().SigningStatus(
-		ctx.Request().Context(),
-		&blstypes.QuerySigningStatusRequest{RequestId: requestIDBytes},
-	)
+// blsSignature is what a signing request lookup found: nothing, or the request and, once it completed, its uncompressed signature.
+type blsSignature struct {
+	found        bool
+	request      gen.RawProtoJson
+	uncompressed []byte
+}
+
+// buildBLSSignature reads the signing request requestID; its errors are HTTP errors.
+func buildBLSSignature(ctx context.Context, c ChainClient, requestID []byte) (blsSignature, error) {
+	res, err := c.BLSQueryClient().SigningStatus(ctx, &blstypes.QuerySigningStatusRequest{RequestId: requestID})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			// Match 0.2.14 wire shape (omitempty on gen.BLSSignatureResponse would emit {}).
-			return v1compat.Write(ctx, http.StatusOK, map[string]any{"signing_request": nil})
+			return blsSignature{}, nil
 		}
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS signature data: "+err.Error())
+		return blsSignature{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS signature data: "+err.Error())
 	}
 
 	var uncompressedSig []byte
@@ -133,10 +151,7 @@ func (h *Handlers) GetBLSSignature(ctx echo.Context, requestId string) error {
 
 	sigReq, err := v1compat.ProtoAPI(&res.SigningRequest)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS signing request: "+err.Error())
+		return blsSignature{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS signing request: "+err.Error())
 	}
-	return v1compat.Write(ctx, http.StatusOK, map[string]any{
-		"signing_request":            sigReq,
-		"uncompressed_signature_128": uncompressedSig,
-	})
+	return blsSignature{found: true, request: sigReq, uncompressed: uncompressedSig}, nil
 }

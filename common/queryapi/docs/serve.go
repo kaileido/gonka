@@ -29,21 +29,22 @@ func Serve(ctx echo.Context, doc *Doc) error {
 	header.Set(HeaderBlockHeight, strconv.FormatInt(doc.Height, 10))
 	header.Add(echo.HeaderVary, echo.HeaderAcceptEncoding)
 
-	if matchesETag(ctx.Request().Header.Get(headerIfNoneMatch), doc.ETag) {
+	if MatchesETag(ctx.Request().Header.Get(headerIfNoneMatch), doc.ETag) {
 		return ctx.NoContent(http.StatusNotModified)
 	}
 	if v1compat.Indented(ctx) {
 		return v1compat.WriteEncoded(ctx, http.StatusOK, doc.V1)
 	}
-	if acceptsGzip(ctx.Request().Header.Get(echo.HeaderAcceptEncoding)) {
+	if AcceptsGzip(ctx.Request().Header.Get(echo.HeaderAcceptEncoding)) {
 		header.Set(echo.HeaderContentEncoding, encodingGzip)
 		return ctx.Blob(http.StatusOK, echo.MIMEApplicationJSON, doc.V1Gzip)
 	}
 	return ctx.Blob(http.StatusOK, echo.MIMEApplicationJSON, doc.V1)
 }
 
-// matchesETag reports whether an If-None-Match value lists etag or the wildcard, comparing weakly as RFC 9110 requires for this header.
-func matchesETag(ifNoneMatch, etag string) bool {
+// MatchesETag reports whether an If-None-Match value lists etag or the wildcard, comparing weakly as RFC 9110 requires for this header.
+func MatchesETag(ifNoneMatch, etag string) bool {
+	etag = strings.TrimPrefix(etag, weakETagPrefix)
 	for _, candidate := range strings.Split(ifNoneMatch, ",") {
 		candidate = strings.TrimPrefix(strings.TrimSpace(candidate), weakETagPrefix)
 		if candidate == matchAnyETag || candidate == etag {
@@ -53,8 +54,8 @@ func matchesETag(ifNoneMatch, etag string) bool {
 	return false
 }
 
-// acceptsGzip reports whether an Accept-Encoding value lists gzip with a quality above zero.
-func acceptsGzip(acceptEncoding string) bool {
+// AcceptsGzip reports whether an Accept-Encoding value lists gzip with a quality above zero.
+func AcceptsGzip(acceptEncoding string) bool {
 	for _, item := range strings.Split(acceptEncoding, ",") {
 		name, params, _ := strings.Cut(strings.TrimSpace(item), ";")
 		if !strings.EqualFold(strings.TrimSpace(name), encodingGzip) {

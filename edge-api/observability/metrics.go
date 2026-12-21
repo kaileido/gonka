@@ -15,6 +15,9 @@ import (
 // unmatchedRoute labels requests no route claimed, so a raw URL never becomes a label value.
 const unmatchedRoute = "unmatched"
 
+// eventsRoute is the event stream; its duration is the life of a subscription, not a latency.
+const eventsRoute = "/v2/events"
+
 // durationBuckets are the histogram bucket bounds in seconds below the handler deadline, from a cache hit to a slow read.
 var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
@@ -53,6 +56,26 @@ func NewMetrics(now func() time.Time, handlerDeadline time.Duration) *Metrics {
 	return m
 }
 
+// EventStats is what the event hub reports to the metrics.
+type EventStats interface {
+	Subscribers() int
+	Dropped() int64
+}
+
+// ObserveEvents exports the open streams and the streams dropped for falling behind.
+func (m *Metrics) ObserveEvents(stats EventStats) {
+	m.registry.MustRegister(
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name: "edgeapi_events_subscribers",
+			Help: "Open /v2/events streams.",
+		}, func() float64 { return float64(stats.Subscribers()) }),
+		prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "edgeapi_events_dropped_total",
+			Help: "/v2/events streams dropped because the client fell behind.",
+		}, func() float64 { return float64(stats.Dropped()) }),
+	)
+}
+
 // bucketsUpTo returns the bounds of durationBuckets below the deadline, then the deadline itself as the top bound.
 func bucketsUpTo(deadline time.Duration) []float64 {
 	buckets := slices.DeleteFunc(slices.Clone(durationBuckets), func(bound float64) bool { return bound >= deadline.Seconds() })
@@ -80,7 +103,9 @@ func (m *Metrics) Middleware() echo.MiddlewareFunc {
 				// A returned error has no status until the error handler writes it.
 				c.Error(err)
 			}
-			m.duration.WithLabelValues(route).Observe(m.now().Sub(start).Seconds())
+			if route != eventsRoute {
+				m.duration.WithLabelValues(route).Observe(m.now().Sub(start).Seconds())
+			}
 			m.requests.WithLabelValues(route, strconv.Itoa(c.Response().Status)).Inc()
 			return nil
 		}

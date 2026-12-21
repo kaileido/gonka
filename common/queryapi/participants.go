@@ -135,19 +135,21 @@ func scanParticipantsFrom(ctx context.Context, c ChainClient) (gen.ParticipantsR
 
 // See: decentralized-api/internal/server/public/get_participants_handler.go:72
 func (h *Handlers) GetParticipant(ctx echo.Context, address string) error {
-	resp, err := h.chain.InferenceQueryClient().AccountByAddress(
-		ctx.Request().Context(),
-		&inferencetypes.QueryAccountByAddressRequest{Address: address},
-	)
+	account, err := buildParticipant(ctx.Request().Context(), h.chain, address)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, account)
+}
+
+// buildParticipant reads the account of address; its errors are HTTP errors.
+func buildParticipant(ctx context.Context, c ChainClient, address string) (gen.AccountDto, error) {
+	resp, err := c.InferenceQueryClient().AccountByAddress(ctx, &inferencetypes.QueryAccountByAddressRequest{Address: address})
+	if err != nil {
+		return gen.AccountDto{}, grpcErrorToHTTP(err)
 	}
 	if resp == nil {
-		return echo.NewHTTPError(http.StatusNotFound, "Account not found")
+		return gen.AccountDto{}, echo.NewHTTPError(http.StatusNotFound, "Account not found")
 	}
-	return v1compat.Write(ctx, http.StatusOK, gen.AccountDto{
-		Pubkey:  resp.Pubkey,
-		Balance: resp.Balance,
-		Denom:   resp.Denom,
-	})
+	return gen.AccountDto{Pubkey: resp.Pubkey, Balance: resp.Balance, Denom: resp.Denom}, nil
 }
