@@ -1,4 +1,4 @@
-package keeper
+package params
 
 import (
 	"context"
