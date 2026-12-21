@@ -40,8 +40,8 @@ const (
 
 // Test flow:
 // 1. Seed epoch 1 (PoC start 100) with an epoch group, two participants and the PoC data of the next PoC stage.
-// 2. Run AppModule.EndBlock at every height from the last block of epoch 1 to two blocks after the next set-new-validators stage.
-// 3. Record the ordered store trace and the emitted events of each height and compare their digests with the values pinned from the base.
+// 2. Run AppModule.EndBlock at every height from the block before the next PoC start to six blocks after the set-new-validators stage.
+// 3. Hash the sorted store diff and the ordered events of each height and compare them, with the gas used, with the values pinned from the base.
 func TestEndBlockEpochTransitionPinsStoreWritesAndEvents(t *testing.T) {
 	k, ctx, mocks := keepertest.InferenceKeeperReturningMocks(t)
 

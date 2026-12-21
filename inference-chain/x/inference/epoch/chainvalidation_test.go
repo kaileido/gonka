@@ -84,7 +84,7 @@ func TestComputeNewWeightsWithStakingValidators(t *testing.T) {
 		Return(response, nil).
 		AnyTimes()
 
-	// Create AppModule with the keeper
+	// Create the epoch Module with the keeper
 	am := epoch.NewModule(k, nil)
 
 	// Set up store commit (replaces V2 batches)
@@ -545,7 +545,7 @@ func TestComputeNewWeights(t *testing.T) {
 			// Setup with mocks
 			k, ctx, mocks := keepertest.InferenceKeeperReturningMocks(t)
 
-			// Create AppModule with the keeper
+			// Create the epoch Module with the keeper
 			am := epoch.NewModule(k, nil)
 
 			// Setup state
