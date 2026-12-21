@@ -61,7 +61,7 @@ func TestEndBlockExpiresTwoHundredSigningRequestsPerBlock(t *testing.T) {
 		return count
 	}
 
-	module := bls.NewAppModule(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()), k, nil, nil)
+	module := bls.NewAppModule(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()), k)
 
 	require.NoError(t, module.EndBlock(ctx.WithBlockHeight(first.DeadlineBlockHeight)))
 	require.Equal(t, productionExpiredRequestsPerBlock, countExpired(first.DeadlineBlockHeight))

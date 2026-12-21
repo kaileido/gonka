@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/productscience/inference/app"
+	blstypes "github.com/productscience/inference/x/bls/types"
 	inferencemodule "github.com/productscience/inference/x/inference/module"
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 	restrictionstypes "github.com/productscience/inference/x/restrictions/types"
@@ -68,4 +69,18 @@ func TestAppWiresCollateralMaintenanceAndRestrictionsEndBlocker(t *testing.T) {
 	require.True(t, found)
 	_, hasEndBlocker := restrictionsModule.(appmodule.HasEndBlocker)
 	require.True(t, hasEndBlocker)
+}
+
+// Test flow:
+//  1. Build the full app through depinject with the narrowed bls module inputs.
+//  2. Assert the bls module is registered and still implements an end blocker.
+//  3. Assert the module manager runs bls in its end-block order.
+func TestAppRunsBlsEndBlocker(t *testing.T) {
+	testApp := newWiringTestApp(t)
+
+	blsModule, found := testApp.ModuleManager.Modules[blstypes.ModuleName]
+	require.True(t, found)
+	_, hasEndBlocker := blsModule.(appmodule.HasEndBlocker)
+	require.True(t, hasEndBlocker)
+	require.Contains(t, testApp.ModuleManager.OrderEndBlockers, blstypes.ModuleName)
 }
