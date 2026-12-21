@@ -13,6 +13,10 @@ func (k msgServer) SubmitHardwareDiff(goCtx context.Context, msg *types.MsgSubmi
 	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.SubmitHardwareDiff(goCtx, msg)
+}
+
+func (k Keeper) SubmitHardwareDiff(goCtx context.Context, msg *types.MsgSubmitHardwareDiff) (*types.MsgSubmitHardwareDiffResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Check for duplicate LocalIds

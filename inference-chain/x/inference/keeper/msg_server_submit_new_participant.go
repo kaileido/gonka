@@ -12,6 +12,10 @@ func (k msgServer) SubmitNewParticipant(goCtx context.Context, msg *types.MsgSub
 	if err := k.CheckPermission(goCtx, msg, OpenRegistrationPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.SubmitNewParticipant(goCtx, msg)
+}
+
+func (k Keeper) SubmitNewParticipant(goCtx context.Context, msg *types.MsgSubmitNewParticipant) (*types.MsgSubmitNewParticipantResponse, error) {
 	// ValidateBasic is not consensus admission. Reject a non-canonical creator
 	// here, before any read or write, so a proposer that skipped CheckTx
 	// cannot register or update an uppercase spelling.

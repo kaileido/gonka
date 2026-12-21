@@ -11,6 +11,10 @@ func (k msgServer) AddParticipantsToAllowList(goCtx context.Context, msg *types.
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.AddParticipantsToAllowList(goCtx, msg)
+}
+
+func (k Keeper) AddParticipantsToAllowList(goCtx context.Context, msg *types.MsgAddParticipantsToAllowList) (*types.MsgAddParticipantsToAllowListResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	for _, a := range msg.Addresses {

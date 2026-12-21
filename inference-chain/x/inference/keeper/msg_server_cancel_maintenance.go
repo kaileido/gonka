@@ -13,7 +13,10 @@ func (k msgServer) CancelMaintenance(goCtx context.Context, msg *types.MsgCancel
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.CancelMaintenance(goCtx, msg)
+}
 
+func (k Keeper) CancelMaintenance(goCtx context.Context, msg *types.MsgCancelMaintenance) (*types.MsgCancelMaintenanceResponse, error) {
 	sdkCtx := sdk.UnwrapSDKContext(goCtx)
 
 	// Look up the reservation

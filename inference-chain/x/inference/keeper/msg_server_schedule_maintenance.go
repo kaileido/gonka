@@ -14,7 +14,10 @@ func (k msgServer) ScheduleMaintenance(goCtx context.Context, msg *types.MsgSche
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.ScheduleMaintenance(goCtx, msg)
+}
 
+func (k Keeper) ScheduleMaintenance(goCtx context.Context, msg *types.MsgScheduleMaintenance) (*types.MsgScheduleMaintenanceResponse, error) {
 	sdkCtx := sdk.UnwrapSDKContext(goCtx)
 	blockHeight := sdkCtx.BlockHeight()
 
