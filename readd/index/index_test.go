@@ -11,6 +11,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"github.com/productscience/inference/stream/streamv1"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/index"
 	"readd/internal/nodefixtures"
@@ -74,4 +75,39 @@ func TestFeegrantLongAddressesAndBadKeys(t *testing.T) {
 
 	_, err = index.Feegrant.Ops(&streamv1.StoreWrite{Store: feegrant.StoreKey, Key: append(key, 0)})
 	require.Error(t, err)
+}
+
+// Test flow:
+// 1. Turn each epoch performance summary write sampled from a node, and a delete of it, into index operations.
+// 2. Decode the stored value to learn the participant and epoch the node recorded.
+// 3. Expect one entry under that epoch and participant holding the stored bytes, a delete of the same key, and nothing for another prefix.
+func TestEpochSummaryWritesBecomeOneEntry(t *testing.T) {
+	writes := nodefixtures.EpochSummaries(t)
+	require.Len(t, writes, 8)
+	for _, write := range writes {
+		var summary inferencetypes.EpochPerformanceSummary
+		require.NoError(t, summary.Unmarshal(write.Value))
+		participant, err := index.Addresses.StringToBytes(summary.ParticipantId)
+		require.NoError(t, err)
+		key := append(index.EpochSummariesOf(summary.EpochIndex), byte(len(participant)))
+		key = append(key, participant...)
+
+		ops, err := index.EpochSummaries.Ops(write)
+		require.NoError(t, err)
+		require.Equal(t, []index.Op{{Key: key, Value: write.Value}}, ops)
+
+		ops, err = index.EpochSummaries.Ops(&streamv1.StoreWrite{Store: write.Store, Key: write.Key, Delete: true})
+		require.NoError(t, err)
+		require.Equal(t, []index.Op{{Key: key, Delete: true}}, ops)
+
+		moved := slices.Clone(write.Key)
+		moved[len(moved)-1]++
+		_, err = index.EpochSummaries.Ops(&streamv1.StoreWrite{Store: write.Store, Key: moved, Value: write.Value})
+		require.ErrorContains(t, err, "names epoch")
+
+		other := &streamv1.StoreWrite{Store: write.Store, Key: append([]byte{19}, write.Key[1:]...), Value: write.Value}
+		ops, err = index.EpochSummaries.Ops(other)
+		require.NoError(t, err)
+		require.Empty(t, ops)
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"github.com/productscience/inference/stream/streamv1"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/index"
 	"readd/internal/nodefixtures"
@@ -30,6 +31,8 @@ type fakeNode struct {
 	height   int64
 	accounts []*codectypes.Any
 	grants   map[string][]*feegrant.Grant
+	// summaries page one at a time too.
+	summaries []inferencetypes.EpochPerformanceSummary
 	// onQuery runs before each answer; its error is the answer.
 	onQuery func(path string) error
 }
@@ -83,6 +86,11 @@ func (node *fakeNode) Query(_ context.Context, path string, request []byte, heig
 		grants := node.grants[query.Grantee]
 		position, pagination := page(len(grants), query.Pagination)
 		return (&feegrant.QueryAllowancesResponse{Allowances: grants[position:min(position+1, len(grants))], Pagination: pagination}).Marshal()
+	case epochSummariesPath:
+		query := &inferencetypes.QueryAllEpochPerformanceSummaryRequest{}
+		require.NoError(node.t, query.Unmarshal(request))
+		position, pagination := page(len(node.summaries), query.Pagination)
+		return (&inferencetypes.QueryAllEpochPerformanceSummaryResponse{EpochPerformanceSummary: node.summaries[position : position+1], Pagination: pagination}).Marshal()
 	default:
 		return nil, errors.New("unexpected query " + path)
 	}
@@ -90,7 +98,7 @@ func (node *fakeNode) Query(_ context.Context, path string, request []byte, heig
 
 func newBootstrapper(t *testing.T, node Node) *Bootstrapper {
 	t.Helper()
-	held, err := store.Open("db", store.Options{FS: vfs.NewMem(), Indexes: []index.Definition{index.Feegrant}, Logger: slog.New(slog.DiscardHandler)})
+	held, err := store.Open("db", store.Options{FS: vfs.NewMem(), Indexes: []index.Definition{index.Feegrant, index.EpochSummaries}, Logger: slog.New(slog.DiscardHandler)})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, held.Close()) })
 	return &Bootstrapper{Store: held, Node: node, Sources: []Source{Feegrant}, RetryDelay: time.Minute, Logger: slog.New(slog.DiscardHandler)}
@@ -253,4 +261,35 @@ func TestRunRetriesAndBootstrapsAgainAfterAGap(t *testing.T) {
 	<-finished
 	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
+}
+
+// Test flow:
+// 1. The node pages three sampled epoch performance summaries of epoch 494.
+// 2. Bootstrap the epoch index.
+// 3. Expect the three stored values under epoch 494 at the node's height.
+func TestBootstrapReadsEveryEpochSummaryPage(t *testing.T) {
+	node := newFakeNode(t, 20)
+	var want []string
+	for _, write := range nodefixtures.EpochSummaries(t)[:3] {
+		var summary inferencetypes.EpochPerformanceSummary
+		require.NoError(t, summary.Unmarshal(write.Value))
+		node.summaries = append(node.summaries, summary)
+		want = append(want, string(write.Value))
+	}
+	bootstrapper := newBootstrapper(t, node)
+
+	require.NoError(t, bootstrapper.ensure(t.Context(), EpochSummaries))
+
+	view, err := bootstrapper.Store.View(index.EpochSummaries.Name)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, view.Close()) }()
+	require.EqualValues(t, 20, view.Height)
+	iterator, err := view.Iterator(index.EpochSummariesOf(494), index.EpochSummariesOf(495))
+	require.NoError(t, err)
+	defer func() { require.NoError(t, iterator.Close()) }()
+	var got []string
+	for valid := iterator.First(); valid; valid = iterator.Next() {
+		got = append(got, string(iterator.Value()))
+	}
+	require.ElementsMatch(t, want, got)
 }

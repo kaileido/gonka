@@ -10,10 +10,14 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"github.com/productscience/inference/stream/streamv1"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 )
 
 //go:embed feegrant.json
 var feegrantPairs []byte
+
+//go:embed epoch_summaries.json
+var epochSummaryPairs []byte
 
 type pair struct {
 	Key   string `json:"key"`
@@ -45,4 +49,10 @@ func writes(t testing.TB, storeName string, data []byte) []*streamv1.StoreWrite 
 func Feegrants(t testing.TB) []*streamv1.StoreWrite {
 	t.Helper()
 	return writes(t, feegrant.StoreKey, feegrantPairs)
+}
+
+// EpochSummaries returns the writes that stored the sampled epoch performance summaries: four participants in epoch 494 and four in epoch 495.
+func EpochSummaries(t testing.TB) []*streamv1.StoreWrite {
+	t.Helper()
+	return writes(t, inferencetypes.StoreKey, epochSummaryPairs)
 }

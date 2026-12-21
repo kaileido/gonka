@@ -3,6 +3,7 @@ package grpcapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"google.golang.org/grpc"
@@ -10,7 +11,10 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
+
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/index"
 	"readd/store"
@@ -71,4 +75,41 @@ func (query *FeegrantQuery) AllowancesByGranter(ctx context.Context, request *fe
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	return &feegrant.QueryAllowancesByGranterResponse{Allowances: grants, Pagination: page}, nil
+}
+
+// InferenceQuery answers inference.inference.Query/EpochPerformanceSummary from the epoch index.
+type InferenceQuery struct {
+	inferencetypes.UnimplementedQueryServer
+	Store *store.Store
+}
+
+// EpochPerformanceSummary answers every summary of the epoch in the node's order.
+func (query *InferenceQuery) EpochPerformanceSummary(ctx context.Context, request *inferencetypes.QueryEpochPerformanceSummaryByEpochRequest) (*inferencetypes.QueryEpochPerformanceSummaryByEpochResponse, error) {
+	view, err := openView(ctx, query.Store, index.EpochSummaries.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = view.Close() }()
+	summaries, err := epochSummaries(view, request.EpochIndex)
+	if err != nil {
+		return nil, status.Error(codes.Internal, err.Error())
+	}
+	return &inferencetypes.QueryEpochPerformanceSummaryByEpochResponse{EpochPerformanceSummary: summaries}, nil
+}
+
+func epochSummaries(view *store.View, epoch uint64) (summaries []inferencetypes.EpochPerformanceSummary, err error) {
+	prefix := index.EpochSummariesOf(epoch)
+	iterator, err := view.Iterator(prefix, storetypes.PrefixEndBytes(prefix))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, iterator.Close()) }()
+	for valid := iterator.First(); valid; valid = iterator.Next() {
+		var summary inferencetypes.EpochPerformanceSummary
+		if err := summary.Unmarshal(iterator.Value()); err != nil {
+			return nil, fmt.Errorf("unmarshal an indexed summary: %w", err)
+		}
+		summaries = append(summaries, summary)
+	}
+	return summaries, iterator.Error()
 }

@@ -1,8 +1,10 @@
 package grpcapi_test
 
 import (
+	"bytes"
 	"context"
 	"net"
+	"slices"
 	"testing"
 
 	"github.com/cockroachdb/pebble/vfs"
@@ -17,6 +19,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"github.com/productscience/inference/stream/streamv1"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/broker"
 	"readd/grpcapi"
@@ -30,6 +33,7 @@ func serveQueries(t *testing.T, held *store.Store) *grpc.ClientConn {
 	listener := bufconn.Listen(1 << 20)
 	server := grpcapi.NewServer(&grpcapi.Service{Broker: broker.New(held)})
 	feegrant.RegisterQueryServer(server, &grpcapi.FeegrantQuery{Store: held})
+	inferencetypes.RegisterQueryServer(server, &grpcapi.InferenceQuery{Store: held})
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	connection, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }),
@@ -81,5 +85,55 @@ func TestAllowancesByGranterOverGRPC(t *testing.T) {
 	_, err = client.Allowances(t.Context(), &feegrant.QueryAllowancesRequest{Grantee: grant.Grantee})
 	require.Equal(t, codes.Unimplemented, status.Code(err))
 	_, err = client.Allowance(t.Context(), &feegrant.QueryAllowanceRequest{Granter: grant.Granter, Grantee: grant.Grantee})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
+}
+
+// Test flow:
+// 1. Index the sampled epoch performance summaries of two epochs, then overwrite one and delete another.
+// 2. Ask for each epoch and for one with no summaries.
+// 3. Expect the marshalled bytes of what the node answers: the values of that epoch in the node's key order.
+func TestEpochPerformanceSummaryOverGRPC(t *testing.T) {
+	held, err := store.Open("db", store.Options{FS: vfs.NewMem(), Indexes: []index.Definition{index.EpochSummaries}})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, held.Close()) })
+	require.NoError(t, held.ResetIndex(index.EpochSummaries))
+	require.NoError(t, held.CompleteIndex(index.EpochSummaries, 10, store.DialectCollections))
+	client := inferencetypes.NewQueryClient(serveQueries(t, held))
+	sample := nodefixtures.EpochSummaries(t)
+
+	var changed inferencetypes.EpochPerformanceSummary
+	require.NoError(t, changed.Unmarshal(sample[5].Value))
+	changed.MissedRequests += 7
+	value, err := changed.Marshal()
+	require.NoError(t, err)
+	overwrite := &streamv1.StoreWrite{Store: sample[5].Store, Key: sample[5].Key, Value: value}
+	remove := &streamv1.StoreWrite{Store: sample[1].Store, Key: sample[1].Key, Delete: true}
+	writes := append(slices.Clone(sample), overwrite, remove)
+	require.NoError(t, held.WriteBlock(&streamv1.BlockFrame{Height: 11}, &streamv1.CommitFrame{Height: 11, Writes: writes}))
+
+	kept := slices.Clone(sample)
+	kept[5] = overwrite
+	kept = slices.Delete(kept, 1, 2)
+	slices.SortFunc(kept, func(a, b *streamv1.StoreWrite) int { return bytes.Compare(a.Key, b.Key) })
+	for _, epoch := range []uint64{494, 495, 496} {
+		want := &inferencetypes.QueryEpochPerformanceSummaryByEpochResponse{}
+		for _, write := range kept {
+			var summary inferencetypes.EpochPerformanceSummary
+			require.NoError(t, summary.Unmarshal(write.Value))
+			if summary.EpochIndex == epoch {
+				want.EpochPerformanceSummary = append(want.EpochPerformanceSummary, summary)
+			}
+		}
+
+		got, err := client.EpochPerformanceSummary(t.Context(), &inferencetypes.QueryEpochPerformanceSummaryByEpochRequest{EpochIndex: epoch})
+
+		require.NoError(t, err)
+		wantBytes, err := want.Marshal()
+		require.NoError(t, err)
+		gotBytes, err := got.Marshal()
+		require.NoError(t, err)
+		require.Equal(t, wantBytes, gotBytes, "epoch %d", epoch)
+	}
+	_, err = client.EpochPerformanceSummaryAll(t.Context(), &inferencetypes.QueryAllEpochPerformanceSummaryRequest{})
 	require.Equal(t, codes.Unimplemented, status.Code(err))
 }

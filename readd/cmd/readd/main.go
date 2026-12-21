@@ -20,6 +20,7 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"github.com/productscience/inference/stream"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/bootstrap"
 	"readd/broker"
@@ -113,7 +114,7 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	indexSources := []bootstrap.Source{bootstrap.Feegrant}
+	indexSources := []bootstrap.Source{bootstrap.Feegrant, bootstrap.EpochSummaries}
 	heldStore, err := store.Open(cfg.dataDir, store.Options{RetentionHeights: cfg.retentionHeights, ChangesetRetentionHeights: cfg.changesetRetentionHeights, Indexes: indexDefinitions(indexSources), Logger: logger})
 	if err != nil {
 		return err
@@ -147,6 +148,7 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	}
 	grpcServer := grpcapi.NewServer(&grpcapi.Service{Broker: hub})
 	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore})
+	inferencetypes.RegisterQueryServer(grpcServer, &grpcapi.InferenceQuery{Store: heldStore})
 	bootstrapper := &bootstrap.Bootstrapper{Store: heldStore, Node: node, Clock: realClock{}, Sources: indexSources, RetryDelay: bootstrap.DefaultRetryDelay, Logger: logger}
 	httpServer := &http.Server{Addr: cfg.httpListen, Handler: mux, ReadHeaderTimeout: headerTimeout, BaseContext: func(net.Listener) context.Context { return ctx }}
 	errs := make(chan error, serverCount)
