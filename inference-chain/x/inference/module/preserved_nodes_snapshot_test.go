@@ -11,7 +11,7 @@ import (
 
 func TestCaptureGenerationStartTimestampStoresSnapshots(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	snapshot := types.PreservedNodesSnapshot{
 		EpisodeAnchorHeight: 300,
@@ -87,7 +87,7 @@ func TestPreservedWeightByParticipantFiltersToConfirmationScales(t *testing.T) {
 
 func TestGetInferenceServingNodeIdsUsesUpcomingEpochAnchor(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	require.NoError(t, k.SetPreservedNodesSnapshot(ctx, types.PreservedNodesSnapshot{
 		EpisodeAnchorHeight: 100,
@@ -108,7 +108,7 @@ func TestGetInferenceServingNodeIdsUsesUpcomingEpochAnchor(t *testing.T) {
 
 func TestComputeNewWeightsCarriesPreservedNodesFromRegularSnapshot(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	currentEpoch := types.Epoch{Index: 1, PocStartBlockHeight: 50}
 	require.NoError(t, k.SetEpoch(ctx, &currentEpoch))

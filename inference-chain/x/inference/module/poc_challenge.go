@@ -19,7 +19,7 @@ func evaluationError(cause string) error {
 	return fmt.Errorf("%w: %s", errChallengeEvaluation, cause)
 }
 
-func (am AppModule) decideLastChallengeSegments(ctx context.Context, epoch types.Epoch) error {
+func (am Module) decideLastChallengeSegments(ctx context.Context, epoch types.Epoch) error {
 	params, err := am.keeper.GetParams(ctx)
 	if err != nil {
 		return err
@@ -36,7 +36,7 @@ func (am AppModule) decideLastChallengeSegments(ctx context.Context, epoch types
 	return am.decideCurrentChallengeSegments(ctx, epoch.Index, finish, upcoming.PocStartBlockHeight, false)
 }
 
-func (am AppModule) decideCurrentChallengeSegments(ctx context.Context, epochIndex uint64, finish int64, snapshotHeight int64, rotate bool) error {
+func (am Module) decideCurrentChallengeSegments(ctx context.Context, epochIndex uint64, finish int64, snapshotHeight int64, rotate bool) error {
 	list, err := am.keeper.ListPoCChallenges(ctx)
 	if err != nil {
 		return err
@@ -69,7 +69,7 @@ func (am AppModule) decideCurrentChallengeSegments(ctx context.Context, epochInd
 	return nil
 }
 
-func (am AppModule) decideCurrentChallengeSegment(
+func (am Module) decideCurrentChallengeSegment(
 	ctx context.Context,
 	ch types.PoCChallenge,
 	finish int64,
@@ -104,7 +104,7 @@ func (am AppModule) decideCurrentChallengeSegment(
 	return am.advanceAfterDecision(ctx, updated, rotate)
 }
 
-func (am AppModule) canRotateChallenge(ctx context.Context, ch types.PoCChallenge) bool {
+func (am Module) canRotateChallenge(ctx context.Context, ch types.PoCChallenge) bool {
 	safety, err := am.keeper.ChallengeSafetyFinish(ctx, ch)
 	if err != nil {
 		return false
@@ -112,7 +112,7 @@ func (am AppModule) canRotateChallenge(ctx context.Context, ch types.PoCChalleng
 	return sdk.UnwrapSDKContext(ctx).BlockHeight() < safety
 }
 
-func (am AppModule) advanceAfterDecision(ctx context.Context, ch types.PoCChallenge, rotate bool) error {
+func (am Module) advanceAfterDecision(ctx context.Context, ch types.PoCChallenge, rotate bool) error {
 	if err := am.keeper.DeleteChallengeSegmentData(ctx, ch.Target); err != nil {
 		return err
 	}
@@ -130,12 +130,12 @@ func (am AppModule) advanceAfterDecision(ctx context.Context, ch types.PoCChalle
 	return am.keeper.RotateChallengeSegment(ctx, ch.Target, safety, sdkCtx.HeaderInfo().Hash)
 }
 
-func (am AppModule) writeNextChallengeSegment(ctx context.Context, ch types.PoCChallenge) error {
+func (am Module) writeNextChallengeSegment(ctx context.Context, ch types.PoCChallenge) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	return am.keeper.RotateChallengeSegment(ctx, ch.Target, sdkCtx.BlockHeight(), sdkCtx.HeaderInfo().Hash)
 }
 
-func (am AppModule) evaluatePunishableChallengeSegment(
+func (am Module) evaluatePunishableChallengeSegment(
 	ctx context.Context,
 	ch types.PoCChallenge,
 	finish int64,
@@ -217,7 +217,7 @@ func (am AppModule) evaluatePunishableChallengeSegment(
 	return am.keeper.SetParticipant(ctx, participant)
 }
 
-func (am AppModule) challengeCalculatorResult(
+func (am Module) challengeCalculatorResult(
 	ctx context.Context,
 	ch types.PoCChallenge,
 	finish int64,

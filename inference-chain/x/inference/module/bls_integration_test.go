@@ -14,7 +14,6 @@ import (
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fp"
 	"github.com/consensys/gnark-crypto/ecc/bls12-381/fr"
 	hashToCurve "github.com/consensys/gnark-crypto/ecc/bls12-381/hash_to_curve"
-	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
 	cryptotypes "github.com/cosmos/cosmos-sdk/crypto/types"
@@ -143,9 +142,6 @@ func TestBLSKeyGenerationIntegration(t *testing.T) {
 	}
 	expectedPubKeysMap := setupMockAccountExpectations(t, mockAccountKeeper, participantDetails)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	participants := []*types.Participant{
 		{Index: aliceAccAddrStr, Address: aliceAccAddrStr, ValidatorKey: "valKeyAlice", WorkerPublicKey: "ignoredWKeyAlice", Weight: 50, Status: types.ParticipantStatus_ACTIVE},
 		{Index: bobAccAddrStr, Address: bobAccAddrStr, ValidatorKey: "valKeyBob", WorkerPublicKey: "ignoredWKeyBob", Weight: 30, Status: types.ParticipantStatus_ACTIVE},
@@ -161,7 +157,7 @@ func TestBLSKeyGenerationIntegration(t *testing.T) {
 		{Index: charlieAccAddrStr, Weight: 20, CapWeight: 20},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 	epochID := uint64(1)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -190,9 +186,6 @@ func TestBLSKeyGenerationUsesCapWeightForSlots(t *testing.T) {
 	}
 	setupMockAccountExpectations(t, mockAccountKeeper, participantDetails)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	for _, p := range []*types.Participant{
 		{Index: aliceAccAddrStr, Address: aliceAccAddrStr, Weight: 50, Status: types.ParticipantStatus_ACTIVE},
 		{Index: bobAccAddrStr, Address: bobAccAddrStr, Weight: 30, Status: types.ParticipantStatus_ACTIVE},
@@ -209,7 +202,7 @@ func TestBLSKeyGenerationUsesCapWeightForSlots(t *testing.T) {
 		{Index: charlieAccAddrStr, Weight: 100, CapWeight: 0},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 	epochID := uint64(21)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -247,9 +240,7 @@ func TestBLSKeyGenerationWithEmptyParticipants(t *testing.T) {
 	k, ctx, mocks := keepertest.InferenceKeeperReturningMocks(t)
 	allowEmptyBLSGrantQueries(mocks)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 
 	epochID := uint64(2)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, []*types.ActiveParticipant{})
@@ -277,9 +268,6 @@ func TestBLSKeyGenerationWithAccountKeyIssues(t *testing.T) {
 	}
 	expectedPubKeysMap := setupMockAccountExpectations(t, mockAccountKeeper, participantDetails)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	// Store participant entries in inference keeper (WorkerPublicKey is ignored)
 	storedParticipants := []*types.Participant{
 		{Index: aliceAccAddrStr, Address: aliceAccAddrStr, Weight: 30, Status: types.ParticipantStatus_ACTIVE},
@@ -296,7 +284,7 @@ func TestBLSKeyGenerationWithAccountKeyIssues(t *testing.T) {
 		{Index: charlieAccAddrStr, Weight: 40, CapWeight: 40},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 	epochID := uint64(3)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -349,7 +337,7 @@ func TestBLSGuardianEnhancementRunsAfterParticipantFiltering(t *testing.T) {
 		{Index: charlieAccAddrStr, Weight: 100, CapWeight: 100},
 	}
 
-	appModule := inference.NewAppModule(codec.NewProtoCodec(codectypes.NewInterfaceRegistry()), k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 	const epochID = uint64(22)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -388,9 +376,6 @@ func TestBLSKeyGenerationUsesAccountPubKeyOverWorkerOrValidatorKey(t *testing.T)
 	}
 	expectedPubKeysMap := setupMockAccountExpectations(t, mockAccountKeeper, participantDetails)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	// Participant store has different keys for WorkerPublicKey and a (mocked) ValidatorKey string.
 	// These should be ignored.
 	storedParticipant := types.Participant{
@@ -407,7 +392,7 @@ func TestBLSKeyGenerationUsesAccountPubKeyOverWorkerOrValidatorKey(t *testing.T)
 		{Index: aliceAccAddrStr, Weight: 100, CapWeight: 100},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 	epochID := uint64(4)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -439,9 +424,7 @@ func TestBLSKeyGenerationWithMissingParticipantsInStore(t *testing.T) {
 	}
 	_ = setupMockAccountExpectations(t, mockAccountKeeper, participantDetails) // Setup expectation for GetAccount to return nil
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 
 	// ActiveParticipant is listed, but NO corresponding entry via k.SetParticipant()
 	activeParticipants := []*types.ActiveParticipant{
@@ -484,9 +467,7 @@ func TestBLSKeyGenerationWithInvalidStoredWorkerKeyAndNoAccountKey(t *testing.T)
 	}
 	k.SetParticipant(ctx, storedParticipantWithBadWKey)
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 
 	activeParticipants := []*types.ActiveParticipant{
 		{Index: problemAddr, Weight: 100, CapWeight: 100},
@@ -506,8 +487,6 @@ func TestBLSKeyGenerationWithInvalidStoredWorkerKeyAndNoAccountKey(t *testing.T)
 func TestBLSIntegrationAllowsConcurrentDKG(t *testing.T) {
 	setupSDKConfig() // Ensure SDK is configured for address generation
 	k, ctx := setupTestKeeperWithBLS(t)
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
 
 	// Set up test accounts
 	alicePrivKey := secp256k1.GenPrivKey()
@@ -543,7 +522,7 @@ func TestBLSIntegrationAllowsConcurrentDKG(t *testing.T) {
 		{Index: bobAccAddrStr, Weight: 40, CapWeight: 40},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mockAccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mockAccountKeeper)
 
 	// Initiate DKG for epoch 1 - should succeed
 	epochID1 := uint64(1)
@@ -631,9 +610,6 @@ func TestBLSKeyGenerationPrunesExcessWarmKeys(t *testing.T) {
 		}, nil).
 		AnyTimes()
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	// Setup participant
 	storedParticipant := types.Participant{
 		Index:   aliceAccAddrStr,
@@ -647,7 +623,7 @@ func TestBLSKeyGenerationPrunesExcessWarmKeys(t *testing.T) {
 		{Index: aliceAccAddrStr, Weight: 100, CapWeight: 100},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mocks.AccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mocks.AccountKeeper)
 	epochID := uint64(50)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -718,9 +694,6 @@ func TestBLSKeyGenerationFiltersOffCurvePrimaryAndWarmKeys(t *testing.T) {
 		}, nil).
 		AnyTimes()
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-
 	for _, addrStr := range []string{aliceAccAddrStr, offCurvePrimaryAddr} {
 		k.SetParticipant(ctx, types.Participant{
 			Index:   addrStr,
@@ -735,7 +708,7 @@ func TestBLSKeyGenerationFiltersOffCurvePrimaryAndWarmKeys(t *testing.T) {
 		{Index: offCurvePrimaryAddr, Weight: 50, CapWeight: 50},
 	}
 
-	appModule := inference.NewAppModule(cdc, k, mocks.AccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mocks.AccountKeeper)
 	const epochID = uint64(51)
 	appModule.InitiateBLSKeyGeneration(ctx, epochID, activeParticipants)
 
@@ -837,9 +810,7 @@ func TestBLSKeyGeneration_EndToEndOffCurveRegression(t *testing.T) {
 	blsParams.DisputePhaseDurationBlocks = 5
 	require.NoError(t, blsK.SetParams(ctx, blsParams))
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	appModule := inference.NewAppModule(cdc, k, mocks.AccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mocks.AccountKeeper)
 	blsMsgServer := blskeeper.NewMsgServerImpl(blsK)
 
 	activeParticipants := []*types.ActiveParticipant{
@@ -1087,7 +1058,7 @@ func hasEventType(ctx sdk.Context, eventType string) bool {
 	return false
 }
 
-func setupSnapshotValidationBenchmarkFixture(tb testing.TB, numParticipants, warmKeysPerParticipant int) (inference.AppModule, keeper.Keeper, sdk.Context, []*types.ActiveParticipant) {
+func setupSnapshotValidationBenchmarkFixture(tb testing.TB, numParticipants, warmKeysPerParticipant int) (inference.Module, keeper.Keeper, sdk.Context, []*types.ActiveParticipant) {
 	setupSDKConfig()
 	k, ctx, mocks := keepertest.InferenceKeeperReturningMocks(tb)
 
@@ -1153,9 +1124,7 @@ func setupSnapshotValidationBenchmarkFixture(tb testing.TB, numParticipants, war
 		}).
 		AnyTimes()
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	appModule := inference.NewAppModule(cdc, k, mocks.AccountKeeper, nil, nil, nil)
+	appModule := inference.NewModule(k, mocks.AccountKeeper)
 	return appModule, k, ctx, activeParticipants
 }
 
@@ -1209,5 +1178,3 @@ func BenchmarkInitiateBLSKeyGenerationSnapshotValidation(b *testing.B) {
 		appModule.InitiateBLSKeyGeneration(baseCtx, epochID, activeParticipants)
 	}
 }
-
-

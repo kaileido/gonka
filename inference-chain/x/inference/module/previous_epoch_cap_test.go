@@ -23,7 +23,7 @@ func valOperOf(t *testing.T, accBech32 string) string {
 	return sdk.ValAddress(acc).String()
 }
 
-func mustApplyCap(t *testing.T, am AppModule, ctx sdk.Context, participants []*types.ActiveParticipant) []*types.ActiveParticipant {
+func mustApplyCap(t *testing.T, am Module, ctx sdk.Context, participants []*types.ActiveParticipant) []*types.ActiveParticipant {
 	t.Helper()
 	previous, err := am.getPreviousConfirmedWeights(ctx)
 	require.NoError(t, err)
@@ -63,7 +63,7 @@ func TestApplyPreviousConfirmedWeightCap_ClampsAndZeroes(t *testing.T) {
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	participants := []*types.ActiveParticipant{
 		// Fully-confirmed last epoch, unchanged -> stays 100.
@@ -114,7 +114,7 @@ func TestApplyPreviousConfirmedWeightCap_NoConfirmationEventKeepsFullBaseline(t 
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	result := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 150},
 	})
@@ -145,7 +145,7 @@ func TestApplyPreviousConfirmedWeightCap_GuardianIsCapped(t *testing.T) {
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	result := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 500},
 		{Index: testutil.Validator2, Weight: 500},
@@ -172,7 +172,7 @@ func TestApplyPreviousConfirmedWeightCap_OnlyLivePreviousMembersProvideCap(t *te
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	result := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 100},
 		{Index: testutil.Validator2, Weight: 100},
@@ -197,7 +197,7 @@ func TestApplyPreviousConfirmedWeightCap_NoScalesUsesConsensusWeight(t *testing.
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	participants := []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 999},
@@ -211,7 +211,7 @@ func TestApplyPreviousConfirmedWeightCap_BootstrapSkips(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
 
 	// No effective epoch index set -> bootstrap, weights untouched.
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	participants := []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 100},
 		{Index: testutil.Executor, Weight: 300},
@@ -229,7 +229,7 @@ func TestApplyPreviousConfirmedWeightCap_MissingPrevGroupErrors(t *testing.T) {
 
 	require.NoError(t, k.SetEffectiveEpochIndex(ctx, 7))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	_, err := am.getPreviousConfirmedWeights(ctx)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "load live previous-epoch members")
@@ -250,7 +250,7 @@ func TestApplyPreviousConfirmedWeightCap_GroupMembersError(t *testing.T) {
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	_, err := am.getPreviousConfirmedWeights(ctx)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "load live previous-epoch members")
@@ -325,7 +325,7 @@ func TestCapComputeResultsToPreviousConfirmedWeight_ClampsAndRetainsZero(t *test
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 
 	results := []stakingkeeper.ComputeResult{
@@ -366,7 +366,7 @@ func TestCapComputeResultsToPreviousConfirmedWeight_CapsGuardians(t *testing.T) 
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 
 	capped := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
@@ -414,7 +414,7 @@ func TestGuardianEnhancementUsesCappedGovernanceVector(t *testing.T) {
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 	baseline := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
 		{Power: 1_000, OperatorAddress: valOperOf(t, testutil.Validator)},
@@ -483,7 +483,7 @@ func TestCapComputeResultsToPreviousConfirmedWeight_FallsBackWhenCapUnset(t *tes
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 
 	results := []stakingkeeper.ComputeResult{
@@ -508,7 +508,7 @@ func TestCapComputeResultsToPreviousConfirmedWeight_AppliedAllZeroRetains(t *tes
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 	capped := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
 		{Power: 100, OperatorAddress: valOperOf(t, testutil.Validator)},
@@ -528,7 +528,7 @@ func TestApplyPreviousConfirmedWeightCap_EpochMismatch(t *testing.T) {
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	_, err := am.getPreviousConfirmedWeights(ctx)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "previous-confirmed-weight epoch mismatch")
@@ -556,7 +556,7 @@ func TestGetEffectiveValidationBaseState_UsesTrustWeightsForTotal(t *testing.T) 
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	base := am.getEffectiveValidationBaseState(ctx)
 
 	require.Equal(t, int64(200), base.totalWeight)
@@ -597,7 +597,7 @@ func TestApplyPreviousConfirmedWeightCap_UsesFullModelDenominator(t *testing.T) 
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	result := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 100},
 	})
@@ -630,7 +630,7 @@ func TestApplyPreviousConfirmedWeightCap_UnconfirmedModelGetsZeroCap(t *testing.
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	result := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 100},
 	})
@@ -671,7 +671,7 @@ func TestGetEffectiveValidationBaseState_OmitsEmptyVoterConfirmationModels(t *te
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	base := am.getEffectiveValidationBaseState(ctx)
 
 	byModel := map[string]bool{}
@@ -719,7 +719,7 @@ func TestCapComputeResults_LegacyUppercaseIndexClampsToZero(t *testing.T) {
 		},
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 	capped := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
 		{Power: 400, OperatorAddress: valOperOf(t, testutil.Validator)},
@@ -745,7 +745,7 @@ func TestCapComputeResults_AppliedMissingParticipantIsZeroed(t *testing.T) {
 			{Index: testutil.Validator, Weight: 100, CapWeight: 40},
 		},
 	}))
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 	capped := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
 		{Power: 100, OperatorAddress: valOperOf(t, testutil.Validator)},
@@ -771,7 +771,7 @@ func TestCapComputeResults_DuplicateIdentityKeepsLowerCap(t *testing.T) {
 			{Index: strings.ToUpper(testutil.Validator), Weight: 100, CapWeight: 10},
 		},
 	}))
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	eg := &epochgroup.EpochGroup{GroupData: &types.EpochGroupData{EpochIndex: epoch}}
 	capped := am.capComputeResultsToPreviousConfirmedWeight(ctx, eg, []stakingkeeper.ComputeResult{
 		{Power: 100, OperatorAddress: valOperOf(t, testutil.Validator)},
@@ -815,7 +815,7 @@ func TestCanonicalRegistrationLifecycleUsesCapWeight(t *testing.T) {
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	formed := mustApplyCap(t, am, ctx, []*types.ActiveParticipant{
 		{Index: testutil.Validator, Weight: 400, ValidatorKey: "validator-key"},
 		{Index: testutil.Validator2, Weight: 200, ValidatorKey: "validator-2-key"},

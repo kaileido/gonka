@@ -30,7 +30,7 @@ func protoDecToLegacy(d *types.Decimal) mathsdk.LegacyDec {
 
 // buildDelegationWeightCalculator constructs a DelegationWeightCalculator from
 // the current epoch pipeline state.
-func (am AppModule) buildDelegationWeightCalculator(
+func (am Module) buildDelegationWeightCalculator(
 	ctx context.Context,
 	activeParticipants []*types.ActiveParticipant,
 	coefficients map[string]mathsdk.LegacyDec,
@@ -87,7 +87,7 @@ func buildParticipationByModel(
 	return participationByModel
 }
 
-func (am AppModule) resolveEpochCoefficients(
+func (am Module) resolveEpochCoefficients(
 	ctx context.Context,
 	activeParticipants []*types.ActiveParticipant,
 	upcomingEpochIndex uint64,
@@ -181,7 +181,7 @@ func (am AppModule) resolveEpochCoefficients(
 // than the previous epoch. A missing recipe is PREFILL: v0.2.16 epochs have
 // no recipe, and the regular scheme stays PREFILL until governance switches it.
 // Confirmation PoC recipes are stored at the trigger height, not here.
-func (am AppModule) regularSchemeChanged(ctx context.Context, upcomingEpochIndex uint64, measurementHeight int64) (bool, error) {
+func (am Module) regularSchemeChanged(ctx context.Context, upcomingEpochIndex uint64, measurementHeight int64) (bool, error) {
 	if upcomingEpochIndex == 0 {
 		return false, nil
 	}
@@ -246,7 +246,7 @@ func checkedRawWeightAdd(total, value int64) (int64, error) {
 	return total + value, nil
 }
 
-func (am AppModule) prepareEpochParticipationState(
+func (am Module) prepareEpochParticipationState(
 	ctx context.Context,
 	activeParticipants []*types.ActiveParticipant,
 	params types.Params,
@@ -401,7 +401,7 @@ func parseBootstrapDelegationSnapshot(snapshot types.BootstrapDelegationSnapshot
 	return delegations, intents
 }
 
-func (am AppModule) loadRegularDelegationSnapshotState(
+func (am Module) loadRegularDelegationSnapshotState(
 	ctx context.Context,
 ) (
 	map[string]map[string]string,
@@ -418,7 +418,7 @@ func (am AppModule) loadRegularDelegationSnapshotState(
 
 // captureDelegationSnapshot stores the frozen delegation state used later at
 // validation start. Intents are intentionally excluded from this snapshot.
-func (am AppModule) captureDelegationSnapshot(ctx context.Context, blockHeight, pocStageStartBlockHeight int64) {
+func (am Module) captureDelegationSnapshot(ctx context.Context, blockHeight, pocStageStartBlockHeight int64) {
 	snapshot, err := am.buildDelegationSnapshot(ctx, blockHeight, pocStageStartBlockHeight)
 	if err != nil {
 		am.LogError("captureDelegationSnapshot: failed to build", types.PoC, "error", err)
@@ -438,7 +438,7 @@ func (am AppModule) captureDelegationSnapshot(ctx context.Context, blockHeight, 
 
 // buildDelegationSnapshot captures delegations and refusals from N-1 effective
 // participants plus current-stage PoC store committers.
-func (am AppModule) buildDelegationSnapshot(ctx context.Context, blockHeight, pocStageStartBlockHeight int64) (types.DelegationSnapshot, error) {
+func (am Module) buildDelegationSnapshot(ctx context.Context, blockHeight, pocStageStartBlockHeight int64) (types.DelegationSnapshot, error) {
 	params, err := am.keeper.GetParams(ctx)
 	if err != nil {
 		return types.DelegationSnapshot{}, err
@@ -471,7 +471,7 @@ func (am AppModule) buildDelegationSnapshot(ctx context.Context, blockHeight, po
 // captureBootstrapDelegationSnapshot stores the filtered bootstrap delegation and
 // intent state needed to evaluate pre-eligibility for approved models that are
 // not already active in the effective epoch.
-func (am AppModule) captureBootstrapDelegationSnapshot(ctx context.Context, blockHeight int64) {
+func (am Module) captureBootstrapDelegationSnapshot(ctx context.Context, blockHeight int64) {
 	snapshot, err := am.buildBootstrapDelegationSnapshot(ctx, blockHeight)
 	if err != nil {
 		am.LogError("captureBootstrapDelegationSnapshot: failed to build", types.PoC, "error", err)
@@ -491,7 +491,7 @@ func (am AppModule) captureBootstrapDelegationSnapshot(ctx context.Context, bloc
 		"bootstrapModels", len(snapshot.Preeligibility))
 }
 
-func (am AppModule) buildBootstrapDelegationSnapshot(
+func (am Module) buildBootstrapDelegationSnapshot(
 	ctx context.Context,
 	blockHeight int64,
 ) (
@@ -544,7 +544,7 @@ func (am AppModule) buildBootstrapDelegationSnapshot(
 	}, nil
 }
 
-func (am AppModule) getEpochZeroValidationBaseState(ctx context.Context) effectiveValidationBaseState {
+func (am Module) getEpochZeroValidationBaseState(ctx context.Context) effectiveValidationBaseState {
 	epochGroupData, found := am.keeper.GetEpochGroupData(ctx, 0, "")
 	if !found {
 		return effectiveValidationBaseState{
@@ -615,7 +615,7 @@ func approvedModelIDs(pocParams *types.PocParams) []string {
 	return models
 }
 
-func (am AppModule) loadFilteredDelegationSnapshotState(
+func (am Module) loadFilteredDelegationSnapshotState(
 	ctx context.Context,
 	addrs map[string]struct{},
 	modelIDs []string,
@@ -662,7 +662,7 @@ func (am AppModule) loadFilteredDelegationSnapshotState(
 	return delegationEntries, refusalEntries
 }
 
-func (am AppModule) loadFilteredBootstrapState(
+func (am Module) loadFilteredBootstrapState(
 	ctx context.Context,
 	effectiveParticipants []*types.ActiveParticipant,
 	bootstrapModelIDs []string,
@@ -718,7 +718,7 @@ func (am AppModule) loadFilteredBootstrapState(
 	return delegationEntries, intentEntries, delegations, intents
 }
 
-func (am AppModule) loadBootstrapSnapshotState(ctx context.Context) (
+func (am Module) loadBootstrapSnapshotState(ctx context.Context) (
 	types.BootstrapDelegationSnapshot,
 	map[string]map[string]string,
 	map[string]map[string]bool,
@@ -820,7 +820,7 @@ func indexBootstrapPreEligibility(
 	return resultByModel
 }
 
-func (am AppModule) emitBootstrapPreEligibilityEvents(
+func (am Module) emitBootstrapPreEligibilityEvents(
 	ctx context.Context,
 	snapshot types.BootstrapDelegationSnapshot,
 ) {
@@ -904,7 +904,7 @@ type VotingPowerCapParams struct {
 
 // delegationVotingPowerCapParams extracts the voting-power cap from
 // governance params. Returns zero-dec if not set, which disables the cap.
-func (am AppModule) delegationVotingPowerCapParams(params types.Params) VotingPowerCapParams {
+func (am Module) delegationVotingPowerCapParams(params types.Params) VotingPowerCapParams {
 	if params.DelegationParams == nil {
 		return VotingPowerCapParams{PerModel: mathsdk.LegacyZeroDec()}
 	}
@@ -921,7 +921,7 @@ func (am AppModule) delegationVotingPowerCapParams(params types.Params) VotingPo
 // burned (not redistributed). The group's post-cap total shrinks
 // accordingly; downstream per-group math is expected to operate on the
 // post-cap total. See capPerModelVotingPowers for the rationale.
-func (am AppModule) computeAndSetVotingPowers(
+func (am Module) computeAndSetVotingPowers(
 	activeParticipants []*types.ActiveParticipant,
 	dwc *DelegationWeightCalculator,
 	eligibleModels []string,
@@ -973,7 +973,7 @@ func (am AppModule) computeAndSetVotingPowers(
 }
 
 // votingPowerCapLogger is a minimal interface for the cap helpers' logging.
-// The real production type (AppModule) satisfies it; tests can pass a nop
+// The real production type (Module) satisfies it; tests can pass a nop
 // implementation or capture logs directly.
 type votingPowerCapLogger interface {
 	LogInfo(msg string, subSystem types.SubSystem, keyvals ...interface{})
@@ -1064,7 +1064,7 @@ func capPerModelVotingPowers(vpMap map[string]int64, capPct mathsdk.LegacyDec, m
 }
 
 // delegationAdjustmentParams extracts DelegationAdjustmentParams from governance params.
-func (am AppModule) delegationAdjustmentParams(params types.Params) DelegationAdjustmentParams {
+func (am Module) delegationAdjustmentParams(params types.Params) DelegationAdjustmentParams {
 	if params.DelegationParams == nil {
 		return DelegationAdjustmentParams{
 			RefusalPenalty:         mathsdk.LegacyZeroDec(),

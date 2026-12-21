@@ -32,7 +32,7 @@ func findByIndex(participants []*types.ActiveParticipant, index string) *types.A
 
 func TestFallbackActiveParticipantsFromCurrentEpoch(t *testing.T) {
 	k, ctx, groupStub := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	const currentEpochIndex = uint64(5)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
@@ -162,7 +162,7 @@ func TestFallbackActiveParticipantsFromCurrentEpoch(t *testing.T) {
 
 func TestFallbackActiveParticipantsSkipsParticipantWithoutSeed(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	const currentEpochIndex = uint64(5)
 	require.NoError(t, k.SetEffectiveEpochIndex(ctx, currentEpochIndex))
@@ -189,7 +189,7 @@ func TestFallbackActiveParticipantsSkipsParticipantWithoutSeed(t *testing.T) {
 
 func TestFallbackActiveParticipantsGuards(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	// Not applicable for the first epoch.
 	require.Empty(t, am.fallbackActiveParticipantsFromCurrentEpoch(ctx, types.Epoch{Index: 1}))
@@ -268,7 +268,7 @@ func freshParticipantWithHardware(t *testing.T, k keeper.Keeper, ctx sdk.Context
 // zero-weight epoch: the guard falls back to the current epoch's validators.
 func TestSeatAndGuard_AllAssignmentsFilteredFallsBackToCurrentEpoch(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	k.SetModel(ctx, &types.Model{ProposedBy: "genesis", Id: "model-a"})
@@ -297,7 +297,7 @@ func TestSeatAndGuard_AllAssignmentsFilteredFallsBackToCurrentEpoch(t *testing.T
 // are removed, and no fallback is triggered.
 func TestSeatAndGuard_MixedRemovesZeroSeatedKeepsOthers(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	k.SetModel(ctx, &types.Model{ProposedBy: "genesis", Id: "model-a"})
@@ -324,7 +324,7 @@ func TestSeatAndGuard_MixedRemovesZeroSeatedKeepsOthers(t *testing.T) {
 // reaches the fallback (now with the seating guard applied to the fallback too).
 func TestSeatAndGuard_EmptyComputeFallsBack(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	carried := testutil.Executor
@@ -342,7 +342,7 @@ func TestSeatAndGuard_EmptyComputeFallsBack(t *testing.T) {
 // current-epoch assignments so the epoch index can still advance.
 func TestSeatAndGuard_FallbackHardwareZeroedKeepsCarriedTeam(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	k.SetModel(ctx, &types.Model{ProposedBy: "genesis", Id: "model-a"})
@@ -373,7 +373,7 @@ func TestSeatAndGuard_FallbackHardwareZeroedKeepsCarriedTeam(t *testing.T) {
 
 func TestSeatAndGuard_PreservedOnlyFallsBackToCurrentEpoch(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	carried := testutil.Executor
@@ -397,7 +397,7 @@ func TestSeatAndGuard_PreservedOnlyFallsBackToCurrentEpoch(t *testing.T) {
 
 func TestSeatAndGuard_FreshFilteredPreservedSurvivesFallsBack(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	upcomingEpoch := types.Epoch{Index: 6, PocStartBlockHeight: 600}
 
 	k.SetModel(ctx, &types.Model{ProposedBy: "genesis", Id: "model-a"})
@@ -442,7 +442,7 @@ func TestSeatAndGuard_FreshFilteredPreservedSurvivesFallsBack(t *testing.T) {
 func TestApplyZeroTrustFallback(t *testing.T) {
 	t.Run("restores positive real weights", func(t *testing.T) {
 		k, ctx := newMinimalInferenceKeeper(t)
-		am := NewAppModule(nil, k, nil, nil, nil, nil)
+		am := NewModule(k, nil)
 		participants := []*types.ActiveParticipant{
 			{Index: "a", Weight: 100},
 			nil,
@@ -464,7 +464,7 @@ func TestApplyZeroTrustFallback(t *testing.T) {
 
 	t.Run("does not override a positive trust vector", func(t *testing.T) {
 		k, ctx := newMinimalInferenceKeeper(t)
-		am := NewAppModule(nil, k, nil, nil, nil, nil)
+		am := NewModule(k, nil)
 		participants := []*types.ActiveParticipant{
 			{Index: "a", Weight: 100, CapWeight: 20},
 			{Index: "b", Weight: 50},
@@ -477,7 +477,7 @@ func TestApplyZeroTrustFallback(t *testing.T) {
 
 	t.Run("does not fabricate trust without real weight", func(t *testing.T) {
 		k, ctx := newMinimalInferenceKeeper(t)
-		am := NewAppModule(nil, k, nil, nil, nil, nil)
+		am := NewModule(k, nil)
 		participants := []*types.ActiveParticipant{
 			{Index: "a"},
 			{Index: "b", Weight: -5},

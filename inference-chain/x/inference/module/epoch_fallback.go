@@ -99,7 +99,7 @@ func hasFreshSeatedNode(participants []*types.ActiveParticipant, freshNodeIDs ma
 // formation. If the hardware filter would also wipe the carry, the carry is
 // kept as-is so the epoch index can still advance with the old team.
 // The bool reports whether the returned set was rebuilt from the current epoch.
-func (am AppModule) seatAndGuardParticipants(
+func (am Module) seatAndGuardParticipants(
 	ctx context.Context,
 	upcomingEpoch types.Epoch,
 	fresh []*types.ActiveParticipant,
@@ -154,7 +154,7 @@ func (am AppModule) seatAndGuardParticipants(
 // applyZeroTrustFallback prevents a positive-real-weight epoch from persisting
 // with no validation, governance, or BLS trust. It is an explicit fail-open
 // fallback: every trust consumer sees the same persisted CapWeight values.
-func (am AppModule) applyZeroTrustFallback(
+func (am Module) applyZeroTrustFallback(
 	ctx context.Context,
 	epochIndex uint64,
 	participants []*types.ActiveParticipant,
@@ -200,7 +200,7 @@ func (am AppModule) applyZeroTrustFallback(
 // fallbackActiveParticipantsFromCurrentEpoch rebuilds the active participant
 // list for upcomingEpoch from the current (about-to-end) epoch group.
 // Returns nil/empty when no participant can be safely carried over.
-func (am AppModule) fallbackActiveParticipantsFromCurrentEpoch(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
+func (am Module) fallbackActiveParticipantsFromCurrentEpoch(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
 	if upcomingEpoch.Index <= 1 {
 		am.LogWarn("EpochFallback: not applicable for the first epoch", types.PoC,
 			"upcomingEpoch.Index", upcomingEpoch.Index)
@@ -318,7 +318,7 @@ func (am AppModule) fallbackActiveParticipantsFromCurrentEpoch(ctx context.Conte
 // currentEpochModelNodes rebuilds per-participant, per-model MLNode info from
 // the current epoch's model subgroups. Nodes are copied fresh (id, throughput,
 // PoC weight only) so no scheduling or per-epoch state leaks into the new epoch.
-func (am AppModule) currentEpochModelNodes(
+func (am Module) currentEpochModelNodes(
 	ctx context.Context,
 	rootData types.EpochGroupData,
 ) map[string]map[string][]*types.MLNodeInfo {
@@ -385,7 +385,7 @@ func buildFallbackModelNodes(modelNodes map[string][]*types.MLNodeInfo) ([]strin
 // already be revealed via a prior claim, which weakens validation-sampling
 // unpredictability for this participant, but that is an acceptable trade-off
 // for keeping the chain alive.
-func (am AppModule) fallbackSeed(
+func (am Module) fallbackSeed(
 	ctx context.Context,
 	upcomingEpochIndex, currentEpochIndex uint64,
 	address string,
@@ -407,7 +407,7 @@ func (am AppModule) fallbackSeed(
 
 // wasExcludedInEpoch reports whether the participant has an exclusion record
 // (invalidation, downtime, failed confirmation PoC) for the given epoch.
-func (am AppModule) wasExcludedInEpoch(ctx context.Context, epochIndex uint64, address string) bool {
+func (am Module) wasExcludedInEpoch(ctx context.Context, epochIndex uint64, address string) bool {
 	accAddr, err := sdk.AccAddressFromBech32(address)
 	if err != nil {
 		am.LogError("EpochFallback: unable to parse participant address for exclusion check", types.PoC,
@@ -427,7 +427,7 @@ func (am AppModule) wasExcludedInEpoch(ctx context.Context, epochIndex uint64, a
 // The failed round's recipe is immutable. ActiveParticipants records the original
 // measurement height, so confirmations and challenges still use that recipe and
 // the next regular PoC retries the requested scheme without preserving old units.
-func (am AppModule) carryFallbackPocConfig(ctx context.Context, upcoming types.Epoch) (int64, error) {
+func (am Module) carryFallbackPocConfig(ctx context.Context, upcoming types.Epoch) (int64, error) {
 	previous, found := am.keeper.GetEpoch(ctx, upcoming.Index-1)
 	if !found || previous == nil {
 		return 0, fmt.Errorf("missing fallback epoch")

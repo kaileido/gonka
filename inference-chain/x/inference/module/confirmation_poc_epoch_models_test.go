@@ -152,7 +152,7 @@ func TestEvaluateConfirmation_MeasuredWeightLimitedToEpochModels(t *testing.T) {
 				Signature:   "seed-signature",
 			})
 
-			am := NewAppModule(nil, k, nil, nil, nil, nil)
+			am := NewModule(k, nil)
 			am.captureConfirmationValidationSnapshot(ctx, triggerHeight, triggerHeight)
 			_, found, err := k.GetPoCValidationSnapshot(ctx, triggerHeight)
 			require.NoError(t, err)

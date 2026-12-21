@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func challengeApp(t *testing.T, collateral ...types.CollateralKeeper) (AppModule, keeper.Keeper, sdk.Context) {
+func challengeApp(t *testing.T, collateral ...types.CollateralKeeper) (Module, keeper.Keeper, sdk.Context) {
 	t.Helper()
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
 	if len(collateral) > 0 {
@@ -31,7 +31,7 @@ func challengeApp(t *testing.T, collateral ...types.CollateralKeeper) (AppModule
 	_, freezeErr := k.FreezePocStageRecipe(ctx, 0)
 	require.NoError(t, freezeErr)
 	require.NoError(t, k.SetEpoch(ctx, &types.Epoch{Index: 3, PocStartBlockHeight: 2000}))
-	return NewAppModule(nil, k, nil, nil, nil, nil), k, ctx
+	return NewModule(k, nil), k, ctx
 }
 
 func seedChallengeParticipant(t *testing.T, k keeper.Keeper, ctx sdk.Context) {
@@ -297,7 +297,7 @@ type challengeEvalModel struct {
 	accept bool
 }
 
-func prepareChallengeEval(t *testing.T, stage, exchange int64, models []challengeEvalModel, collateral ...types.CollateralKeeper) (AppModule, keeper.Keeper, sdk.Context) {
+func prepareChallengeEval(t *testing.T, stage, exchange int64, models []challengeEvalModel, collateral ...types.CollateralKeeper) (Module, keeper.Keeper, sdk.Context) {
 	t.Helper()
 	am, k, ctx := challengeApp(t, collateral...)
 	params, err := k.GetParams(ctx)

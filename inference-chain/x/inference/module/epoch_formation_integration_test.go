@@ -46,7 +46,7 @@ func TestOnEndOfPoCValidationStage_ConcentrationCapsFinalTrustWeight(t *testing.
 		testutil.Validator2,
 		testutil.Executor,
 	)
-	am := NewAppModule(nil, k, accounts, nil, nil, nil)
+	am := NewModule(k, accounts)
 
 	const (
 		currentEpoch  = uint64(1)
@@ -186,7 +186,7 @@ func TestOnEndOfPoCValidationStage_ConcentrationCapsFinalTrustWeight(t *testing.
 
 func TestMissRateResetFallbackPolicy(t *testing.T) {
 	k, ctx, _ := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	previous := &previousConfirmedWeights{
 		epochIndex:  1,
 		weights:     map[string]int64{"alice": 40, "bob": 60},
@@ -273,7 +273,7 @@ type formationRecoveryFixture struct {
 	keeper        keeper.Keeper
 	ctx           sdk.Context
 	groupStub     *stubGroupKeeper
-	module        AppModule
+	module        Module
 	currentEpoch  types.Epoch
 	upcomingEpoch types.Epoch
 	modelID       string
@@ -418,7 +418,7 @@ func newFormationRecoveryFixture(
 		keeper:        k,
 		ctx:           ctx,
 		groupStub:     groupStub,
-		module:        NewAppModule(nil, k, accounts, nil, nil, collateralKeeper),
+		module:        NewModule(k, accounts),
 		currentEpoch:  currentEpoch,
 		upcomingEpoch: upcomingEpoch,
 		modelID:       modelID,

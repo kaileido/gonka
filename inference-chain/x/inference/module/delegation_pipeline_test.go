@@ -215,7 +215,7 @@ func TestBuildBootstrapDelegationSnapshot_FiltersActiveParticipantsOnly(t *testi
 		DelegateTo: testutil.Executor,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	snapshot, err := am.buildBootstrapDelegationSnapshot(ctx, 197)
 	require.NoError(t, err)
 
@@ -259,7 +259,7 @@ func TestGetEffectiveValidationBaseState_EpochZeroReadsFromGroupData(t *testing.
 		},
 	})
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	state := am.getEffectiveValidationBaseState(ctx)
 
 	require.Equal(t, int64(301), state.totalWeight)
@@ -319,7 +319,7 @@ func TestBuildBootstrapDelegationSnapshot_OnlyVotingPowerModelsTreatedAsActive(t
 
 	require.NoError(t, k.SetPoCDirectIntent(ctx, "new-model", testutil.Validator))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	snapshot, err := am.buildBootstrapDelegationSnapshot(ctx, 12)
 	require.NoError(t, err)
 
@@ -376,7 +376,7 @@ func TestBuildBootstrapDelegationSnapshot_EmptyVoterAccountingModelIsNotActive(t
 
 	require.NoError(t, k.SetPoCDirectIntent(ctx, "new-model", testutil.Validator))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	snapshot, err := am.buildBootstrapDelegationSnapshot(ctx, 12)
 	require.NoError(t, err)
 	require.Len(t, snapshot.Preeligibility, 1)
@@ -443,7 +443,7 @@ func TestBuildDelegationSnapshot_IncludesUpcomingCommittersAndExcludesIntents(t 
 	}))
 	require.NoError(t, k.SetPoCRefusal(ctx, "new-model", outsider))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	snapshot, err := am.buildDelegationSnapshot(ctx, 197, pocStageStart)
 	require.NoError(t, err)
 
@@ -575,7 +575,7 @@ func TestCaptureBootstrapDelegationSnapshot_StoresSnapshotAndEmitsEvents(t *test
 
 	require.NoError(t, k.SetPoCDirectIntent(ctx, "ineligible-model", testutil.Executor))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	ctx = ctx.WithEventManager(sdk.NewEventManager())
 	am.captureBootstrapDelegationSnapshot(ctx, 197)
 
@@ -635,7 +635,7 @@ func TestCaptureDelegationSnapshot_StoresFrozenState(t *testing.T) {
 	require.NoError(t, k.SetPoCRefusal(ctx, "candidate", testutil.Executor))
 	require.NoError(t, k.SetPoCDirectIntent(ctx, "candidate", testutil.Executor))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	am.captureDelegationSnapshot(ctx, 197, 100)
 
 	snapshot, found := k.GetDelegationSnapshot(ctx)
@@ -728,7 +728,7 @@ func TestComputeStoreCommitVotingPowers_UsesExistingVotingPowersAndBootstrapDele
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	modelWeights, totalWeight := am.computeStoreCommitVotingPowers(ctx, am.getEffectiveValidationBaseState(ctx), 180, "test")
 	require.Equal(t, int64(200), totalWeight)
 
@@ -822,7 +822,7 @@ func TestComputeStoreCommitVotingPowers_EmptyPlaceholderIsNotAlreadyActive(t *te
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	base := am.getEffectiveValidationBaseState(ctx)
 	base.existingModelVotingPowers = append(base.existingModelVotingPowers, &types.ModelVotingPowers{
 		ModelId: "new-model",
@@ -894,7 +894,7 @@ func TestComputeStoreCommitVotingPowers_EpochZeroBypassesBootstrapPreEligibility
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	modelWeights, totalWeight := am.computeStoreCommitVotingPowers(ctx, am.getEffectiveValidationBaseState(ctx), 180, "test")
 	require.Equal(t, int64(140), totalWeight)
 	require.Len(t, modelWeights, 1)
@@ -969,7 +969,7 @@ func TestComputeStoreCommitVotingPowers_UsesFrozenBootstrapDelegationsEvenWhenPr
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	modelWeights, totalWeight := am.computeStoreCommitVotingPowers(ctx, am.getEffectiveValidationBaseState(ctx), 180, "test")
 	require.Equal(t, int64(140), totalWeight)
 	require.Len(t, modelWeights, 1)
@@ -1018,7 +1018,7 @@ func TestComputeStoreCommitVotingPowers_DoesNotFallbackToLiveDelegations(t *test
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	modelWeights, _ := am.computeStoreCommitVotingPowers(ctx, am.getEffectiveValidationBaseState(ctx), 180, "test")
 	require.Len(t, modelWeights, 1)
 
@@ -1092,7 +1092,7 @@ func TestComputeStoreCommitVotingPowers_BootstrapModelUsesDirectCommittersAndFro
 		Count:                    1,
 	}))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	modelWeights, totalWeight := am.computeStoreCommitVotingPowers(ctx, am.getEffectiveValidationBaseState(ctx), 180, "test")
 	require.Equal(t, int64(120), totalWeight)
 	require.Len(t, modelWeights, 1)
@@ -1161,7 +1161,7 @@ func TestBuildDelegationWeightCalculator_UsesPreviousConfirmedWeights(t *testing
 			}},
 		},
 	}
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	previous, err := am.getPreviousConfirmedWeights(ctx)
 	require.NoError(t, err)
 	dwc := am.buildDelegationWeightCalculator(
@@ -1191,7 +1191,7 @@ func TestGetPreviousConfirmedWeights_PropagatesGroupReadError(t *testing.T) {
 	})
 	groupStub.membersErr = strconv.ErrSyntax
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	_, err := am.getPreviousConfirmedWeights(ctx)
 	require.ErrorContains(t, err, "load live previous-epoch members")
 }
@@ -1249,7 +1249,7 @@ func TestBuildDelegationWeightCalculator_UsesValidationSnapshotForNextEpochVotin
 		},
 	}
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	previous, err := am.getPreviousConfirmedWeights(ctx)
 	require.NoError(t, err)
 	dwc := am.buildDelegationWeightCalculator(
@@ -1299,7 +1299,7 @@ func TestProjectedReachableVotingPower(t *testing.T) {
 
 func TestGetEffectiveValidationBaseState_ExcludesRemovedMembers(t *testing.T) {
 	k, ctx, stub := newMinimalInferenceKeeperWithStub(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	// Set effective epoch
 	k.SetEpochGroupData(ctx, types.EpochGroupData{
@@ -1353,7 +1353,7 @@ func TestGetEffectiveValidationBaseState_ExcludesRemovedMembers(t *testing.T) {
 
 func TestResolveEpochCoefficients_IncludesAllSnapshottedHosts(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	params := dynamicPocParams(
 		dynamicModel("a", dec(1, 0), dec(5, -1), dec(2, 0), dec(1, 0), 5000),
 		dynamicModel("b", dec(1, 0), dec(5, -1), dec(2, 0), dec(1, 0), 5000),
@@ -1403,7 +1403,7 @@ func TestResolveEpochCoefficients_IncludesAllSnapshottedHosts(t *testing.T) {
 
 func TestResolveEpochCoefficients_EpochOneSkipsPriorRead(t *testing.T) {
 	k, ctx := newMinimalInferenceKeeper(t)
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	params := dynamicPocParams(
 		dynamicModel("a", dec(12, -1), dec(5, -1), dec(2, 0), dec(1, 0), 10000),
 	)
@@ -1436,7 +1436,7 @@ func TestResolveEpochCoefficients_SchemeChangePreservesBase(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			k, ctx := newMinimalInferenceKeeper(t)
-			am := NewAppModule(nil, k, nil, nil, nil, nil)
+			am := NewModule(k, nil)
 			params := dynamicPocParams(
 				dynamicModel("a", dec(1, 0), dec(5, -1), dec(2, 0), dec(1, 0), 10000),
 			)

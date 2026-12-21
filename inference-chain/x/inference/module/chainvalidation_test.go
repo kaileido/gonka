@@ -80,7 +80,7 @@ func TestComputeNewWeightsWithStakingValidators(t *testing.T) {
 		AnyTimes()
 
 	// Create AppModule with the keeper
-	am := inference.NewAppModule(nil, k, nil, nil, nil, nil)
+	am := inference.NewModule(k, nil)
 
 	// Set up store commit (replaces V2 batches)
 	setStoreCommit(ctx, k, testutil.Executor2, 100, 1)
@@ -541,7 +541,7 @@ func TestComputeNewWeights(t *testing.T) {
 			k, ctx, mocks := keepertest.InferenceKeeperReturningMocks(t)
 
 			// Create AppModule with the keeper
-			am := inference.NewAppModule(nil, k, nil, nil, nil, nil)
+			am := inference.NewModule(k, nil)
 
 			// Setup state
 			tt.setupState(t, &k, ctx, &mocks)
@@ -682,7 +682,7 @@ func TestComputeNewWeights_AllowlistExcludesParticipant(t *testing.T) {
 		Return(&group.QueryGroupMembersResponse{Members: members}, nil).
 		AnyTimes()
 
-	am := inference.NewAppModule(nil, k, nil, nil, nil, nil)
+	am := inference.NewModule(k, nil)
 
 	participantA := testutil.Executor
 	participantB := testutil.Executor2

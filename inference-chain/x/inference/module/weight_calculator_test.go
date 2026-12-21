@@ -612,7 +612,7 @@ func TestRegularPoCValidationUsesCapWeightElectorate(t *testing.T) {
 	}
 	require.NoError(t, k.SetPoCV2StoreCommit(ctx, storeCommit))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 	am.captureValidationSnapshot(ctx, triggerHeight, triggerHeight, "regular PoC")
 	snapshot, found, err := k.GetPoCValidationSnapshot(ctx, triggerHeight)
 	require.NoError(t, err)
@@ -695,7 +695,7 @@ func TestUpdateConfirmationWeightsV2_UsesPerModelWeightScaleFactor(t *testing.T)
 	}
 	require.NoError(t, k.SetParams(ctx, params))
 
-	am := NewAppModule(nil, k, nil, nil, nil, nil)
+	am := NewModule(k, nil)
 
 	require.NoError(t, k.SetParticipant(ctx, types.Participant{
 		Index:        testutil.Executor,

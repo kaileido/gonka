@@ -527,7 +527,7 @@ func calculateTotalWeight(validatorWeights map[string]int64) uint64 {
 }
 
 // getCurrentValidatorWeights gets the active participants for the previous epoch and returns a map of weights
-func (am AppModule) getCurrentValidatorWeights(ctx context.Context) (map[string]int64, error) {
+func (am Module) getCurrentValidatorWeights(ctx context.Context) (map[string]int64, error) {
 	currentGroup, err := am.keeper.GetCurrentEpochGroup(ctx)
 	if err != nil {
 		am.LogError("getCurrentValidatorWeights: Error getting current epoch group", types.PoC, "error", err)
@@ -556,7 +556,7 @@ func (am AppModule) getCurrentValidatorWeights(ctx context.Context) (map[string]
 // currently-active epoch (about to be replaced by upcomingEpoch) and returns the
 // corresponding ActiveParticipant records. Used by ComputeNewWeights to carry preserved
 // weight into the next epoch.
-func (am AppModule) PreservedParticipantsFromCurrentEpoch(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
+func (am Module) PreservedParticipantsFromCurrentEpoch(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
 	preservedParticipants := make(map[string]*types.ActiveParticipant)
 
 	// Skip for first epoch or if we can't get current epoch (which is about to end)
@@ -691,7 +691,7 @@ func (am AppModule) PreservedParticipantsFromCurrentEpoch(ctx context.Context, u
 
 // GetPreservedNodesByParticipant returns per-model preserved node buckets.
 // Result: participant address -> model ID -> preserved nodes for that model.
-func (am AppModule) GetPreservedNodesByParticipant(
+func (am Module) GetPreservedNodesByParticipant(
 	ctx context.Context,
 	epochId uint64,
 	preservedSnapshot *types.PreservedNodesSnapshot,
@@ -846,7 +846,7 @@ func mergeMLNodeArrays(preservedMLNodes, pocMLNodes []*types.ModelMLNodes) []*ty
 // getInferenceServingNodeIds returns preserved node IDs for the current episode snapshot,
 // keyed by participant_id -> node_id set. HardwareNode.LocalId is unique per
 // participant only, so callers must consult by (participantAddress, nodeId).
-func (am AppModule) getInferenceServingNodeIds(ctx context.Context, upcomingEpoch types.Epoch) map[string]map[string]struct{} {
+func (am Module) getInferenceServingNodeIds(ctx context.Context, upcomingEpoch types.Epoch) map[string]map[string]struct{} {
 	inferenceServingNodeIds := make(map[string]map[string]struct{})
 
 	if upcomingEpoch.Index <= 1 {
@@ -919,11 +919,11 @@ func participantNodeIDs(participants []*types.ActiveParticipant) map[string]map[
 }
 
 // ComputeNewWeights computes new weights for active participants using off-chain store commits.
-func (am AppModule) ComputeNewWeights(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
+func (am Module) ComputeNewWeights(ctx context.Context, upcomingEpoch types.Epoch) []*types.ActiveParticipant {
 	return am.computeNewWeights(ctx, upcomingEpoch).participants
 }
 
-func (am AppModule) computeNewWeights(ctx context.Context, upcomingEpoch types.Epoch) computedWeights {
+func (am Module) computeNewWeights(ctx context.Context, upcomingEpoch types.Epoch) computedWeights {
 	epochStartBlockHeight := upcomingEpoch.PocStartBlockHeight
 	am.LogInfo("ComputeNewWeights: computing new weights", types.PoC,
 		"upcomingEpoch.Index", upcomingEpoch.Index,
@@ -1205,7 +1205,7 @@ func (am AppModule) computeNewWeights(ctx context.Context, upcomingEpoch types.E
 // distributionsForAdmittedKeys reads one distribution per key. A missing key is
 // skipped. Any other error drops the map so far, so one bad value does not
 // leave a partial set of node weights.
-func (am AppModule) distributionsForAdmittedKeys(ctx context.Context, stageHeight int64, keys []types.PoCParticipantModelKey) (map[types.PoCParticipantModelKey]types.MLNodeWeightDistribution, error) {
+func (am Module) distributionsForAdmittedKeys(ctx context.Context, stageHeight int64, keys []types.PoCParticipantModelKey) (map[types.PoCParticipantModelKey]types.MLNodeWeightDistribution, error) {
 	result := make(map[types.PoCParticipantModelKey]types.MLNodeWeightDistribution, len(keys))
 	for _, key := range keys {
 		distribution, err := am.keeper.GetMLNodeWeightDistribution(ctx, stageHeight, key.ParticipantAddress, key.ModelID)
@@ -1222,7 +1222,7 @@ func (am AppModule) distributionsForAdmittedKeys(ctx context.Context, stageHeigh
 
 // filterStoreCommitsFromInferenceNodes filters store commits and their weight distributions
 // to exclude weight from inference-serving nodes. Returns filtered commits and distributions.
-func (am AppModule) filterStoreCommitsFromInferenceNodes(
+func (am Module) filterStoreCommitsFromInferenceNodes(
 	allCommits map[types.PoCParticipantModelKey]types.PoCV2StoreCommit,
 	allDistributions map[types.PoCParticipantModelKey]types.MLNodeWeightDistribution,
 	inferenceServingNodeIds map[string]map[string]struct{},

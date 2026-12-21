@@ -21,7 +21,7 @@ type PoCTimeRange struct {
 // 1. Check if current epoch's PoC has started - if yes, we're in that PoC
 // 2. If not in current PoC, check for latest CPoC event
 // 3. If no relevant CPoC, return current epoch's PoC range
-func (am AppModule) GetLatestPoCOrCPoCRangeWithData(
+func (am Module) GetLatestPoCOrCPoCRangeWithData(
 	ctx context.Context,
 	blockHeight int64,
 	currentEpoch *types.Epoch,
@@ -98,7 +98,7 @@ type InferenceExpiryContext struct {
 
 // NewInferenceExpiryContextWithEpoch creates a context for processing inference expiries efficiently
 // Reuses already-loaded params and epoch data to avoid redundant reads and unmarshalling
-func (am AppModule) NewInferenceExpiryContextWithEpoch(
+func (am Module) NewInferenceExpiryContextWithEpoch(
 	ctx context.Context,
 	blockHeight int64,
 	currentEpoch *types.Epoch,
@@ -192,7 +192,7 @@ func (ec *InferenceExpiryContext) ShouldCheckPreserveNode(inference types.Infere
 // If checkPreserveNode is true, reads the current preserved snapshot and requires one
 // of the participant's nodes for the model to be preserved. Otherwise any mlnode is
 // sufficient.
-func (am AppModule) HasNodeForModel(
+func (am Module) HasNodeForModel(
 	ctx context.Context,
 	participantAddr string,
 	modelId string,

@@ -24,7 +24,7 @@ func defaultLoadChallengeSkipTargets(k keeper.Keeper, ctx context.Context, epoch
 }
 
 // handleConfirmationPoC manages confirmation PoC trigger decisions and phase transitions
-func (am AppModule) handleConfirmationPoC(ctx context.Context, blockHeight int64) error {
+func (am Module) handleConfirmationPoC(ctx context.Context, blockHeight int64) error {
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 
 	// Get current parameters
@@ -78,7 +78,7 @@ func (am AppModule) handleConfirmationPoC(ctx context.Context, blockHeight int64
 }
 
 // checkConfirmationPoCTrigger checks if a confirmation PoC event should be triggered
-func (am AppModule) checkConfirmationPoCTrigger(
+func (am Module) checkConfirmationPoCTrigger(
 	ctx context.Context,
 	blockHeight int64,
 	epochContext *types.EpochContext,
@@ -244,7 +244,7 @@ func (am AppModule) checkConfirmationPoCTrigger(
 }
 
 // handleConfirmationPoCPhaseTransitions manages phase transitions for active confirmation PoC events
-func (am AppModule) handleConfirmationPoCPhaseTransitions(
+func (am Module) handleConfirmationPoCPhaseTransitions(
 	ctx context.Context,
 	blockHeight int64,
 	epochContext *types.EpochContext,
@@ -406,7 +406,7 @@ func (am AppModule) handleConfirmationPoCPhaseTransitions(
 
 // updateConfirmationWeights calculates confirmation weights from PoC batches/validations
 // and updates EpochGroupData.ValidationWeights with minimum values
-func (am AppModule) updateConfirmationWeights(ctx context.Context, event *types.ConfirmationPoCEvent) error {
+func (am Module) updateConfirmationWeights(ctx context.Context, event *types.ConfirmationPoCEvent) error {
 	am.LogInfo("updateConfirmationWeights: Updating confirmation weights", types.PoC,
 		"epochIndex", event.EpochIndex,
 		"eventSequence", event.EventSequence,
@@ -424,7 +424,7 @@ func (am AppModule) updateConfirmationWeights(ctx context.Context, event *types.
 // evaluateConfirmation lowers each participant's ConfirmationWeight to
 // min(current, preserved(event) + measured(event)) and records the event-local
 // slashing ratio.
-func (am AppModule) evaluateConfirmation(
+func (am Module) evaluateConfirmation(
 	ctx context.Context,
 	event *types.ConfirmationPoCEvent,
 	epochGroupData *types.EpochGroupData,
@@ -573,7 +573,7 @@ func computeRatio(reading, totalExpected int64) *types.Decimal {
 }
 
 // updateConfirmationWeightsV2 calculates confirmation weights using off-chain store commits
-func (am AppModule) updateConfirmationWeightsV2(
+func (am Module) updateConfirmationWeightsV2(
 	ctx context.Context,
 	event *types.ConfirmationPoCEvent,
 	snapshot types.PoCValidationSnapshot,

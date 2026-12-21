@@ -12,7 +12,7 @@ type executorValidationInfo struct {
 	reputation int32
 }
 
-func (am AppModule) processFinishedInferencesInBlock(
+func (am Module) processFinishedInferencesInBlock(
 	ctx context.Context,
 	blockHeight int64,
 	effectiveEpoch *types.Epoch,

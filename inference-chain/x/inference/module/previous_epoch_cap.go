@@ -34,7 +34,7 @@ import (
 // staking/governance validator set (addEpochMembers -> SetComputeValidators), BLS
 // slot assignment (InitiateBLSKeyGeneration) and cPoC validation voting power
 // (computeAndSetVotingPowers).
-func (am AppModule) applyPreviousConfirmedWeightCap(
+func (am Module) applyPreviousConfirmedWeightCap(
 	ctx context.Context,
 	activeParticipants []*types.ActiveParticipant,
 	previous *previousConfirmedWeights,
@@ -102,7 +102,7 @@ func (am AppModule) applyPreviousConfirmedWeightCap(
 //
 // Temporary participants keep the shared power-capping implementation isolated
 // from real Weight. Only the capped values are copied back into CapWeight.
-func (am AppModule) applyTrustPowerCapping(
+func (am Module) applyTrustPowerCapping(
 	ctx context.Context,
 	activeParticipants []*types.ActiveParticipant,
 ) {
@@ -183,7 +183,7 @@ func resolveTrustWeights(participants []*types.ActiveParticipant, capApplied boo
 //
 // For epochs formed before CapWeight existed (all CapWeight == 0), it returns the
 // results unchanged so the upgrade transition does not zero the validator set.
-func (am AppModule) capComputeResultsToPreviousConfirmedWeight(
+func (am Module) capComputeResultsToPreviousConfirmedWeight(
 	ctx context.Context,
 	epochGroup *epochgroup.EpochGroup,
 	results []stakingkeeper.ComputeResult,
@@ -281,7 +281,7 @@ func (am AppModule) capComputeResultsToPreviousConfirmedWeight(
 // weights for the previous epoch. Addresses present in the returned map were
 // validators in the previous epoch; addresses absent from the map are treated
 // as new participants by the caller.
-func (am AppModule) buildPreviousConfirmedWeightCaps(
+func (am Module) buildPreviousConfirmedWeightCaps(
 	ctx context.Context,
 	prevEpochIndex uint64,
 	prevRoot *types.EpochGroupData,
@@ -342,7 +342,7 @@ func zeroFailedMissRateWeights(previous *previousConfirmedWeights, failed map[st
 	}
 }
 
-func (am AppModule) getPreviousConfirmedWeights(ctx context.Context) (*previousConfirmedWeights, error) {
+func (am Module) getPreviousConfirmedWeights(ctx context.Context) (*previousConfirmedWeights, error) {
 	prevEpochIndex, found := am.keeper.GetEffectiveEpochIndex(ctx)
 	if !found {
 		return nil, nil

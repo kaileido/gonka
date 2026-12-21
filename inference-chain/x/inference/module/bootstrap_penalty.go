@@ -32,7 +32,7 @@ func (i bootstrapPenaltyInputs) modelSet() map[string]bool {
 	return result
 }
 
-func (am AppModule) loadBootstrapPenaltyInputs(ctx context.Context) (bootstrapPenaltyInputs, bool) {
+func (am Module) loadBootstrapPenaltyInputs(ctx context.Context) (bootstrapPenaltyInputs, bool) {
 	snapshot, delegations, intents, found := am.loadBootstrapSnapshotState(ctx)
 	if !found {
 		return bootstrapPenaltyInputs{}, false
@@ -45,7 +45,7 @@ func (am AppModule) loadBootstrapPenaltyInputs(ctx context.Context) (bootstrapPe
 	}, true
 }
 
-func (am AppModule) loadBootstrapDirectCommitters(
+func (am Module) loadBootstrapDirectCommitters(
 	ctx context.Context,
 	pocStageStartHeight int64,
 	modelSet map[string]bool,
@@ -69,7 +69,7 @@ func (am AppModule) loadBootstrapDirectCommitters(
 	return directCommitters, nil
 }
 
-func (am AppModule) resolveBootstrapPenaltyModes(
+func (am Module) resolveBootstrapPenaltyModes(
 	ctx context.Context,
 	participants []*types.ActiveParticipant,
 	pocStageStartHeight int64,

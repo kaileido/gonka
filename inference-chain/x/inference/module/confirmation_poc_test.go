@@ -171,7 +171,7 @@ func TestEvaluateConfirmation_InsufficientModelVotingPower(t *testing.T) {
 				require.True(t, groupStub.excludedMembersByGroup[modelBGroupID][testutil.Requester])
 			}
 
-			am := NewAppModule(nil, k, nil, nil, nil, nil)
+			am := NewModule(k, nil)
 			am.captureConfirmationValidationSnapshot(ctx, triggerHeight, triggerHeight)
 			snapshot, found, err := k.GetPoCValidationSnapshot(ctx, triggerHeight)
 			require.NoError(t, err)
@@ -410,7 +410,7 @@ func TestConfirmationScalesInSnapshot(t *testing.T) {
 	require.Equal(t, []*types.ConfirmationWeightScale{scales[0], scales[2]}, got)
 }
 
-func seedEvaluateConfirmationFixture(t *testing.T) (AppModule, keeper.Keeper, sdk.Context) {
+func seedEvaluateConfirmationFixture(t *testing.T) (Module, keeper.Keeper, sdk.Context) {
 	t.Helper()
 	am, k, ctx := challengeApp(t)
 	seedChallengeParticipant(t, k, ctx)
