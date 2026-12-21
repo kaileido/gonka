@@ -10,7 +10,7 @@ import (
 )
 
 // submitPocBatchV1 handles V1 batch submission (on-chain PoCBatch storage).
-func (k msgServer) submitPocBatchV1(goCtx context.Context, msg *types.MsgSubmitPocBatch) (*types.MsgSubmitPocBatchResponse, error) {
+func (k Keeper) submitPocBatchV1(goCtx context.Context, msg *types.MsgSubmitPocBatch) (*types.MsgSubmitPocBatchResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	creatorAddr, err := decodePoCCreator(msg.Creator)
@@ -34,7 +34,7 @@ func (k msgServer) submitPocBatchV1(goCtx context.Context, msg *types.MsgSubmitP
 	startBlockHeight := msg.PocStageStartBlockHeight
 
 	// Check for active confirmation PoC event first
-	activeEvent, isActive, err := k.Keeper.GetActiveConfirmationPoCEvent(ctx)
+	activeEvent, isActive, err := k.GetActiveConfirmationPoCEvent(ctx)
 	if err != nil {
 		k.LogError(PocFailureTag+"[SubmitPocBatch] Error checking confirmation PoC event", types.PoC, "error", err)
 		// Continue with regular PoC check
@@ -91,12 +91,12 @@ func (k msgServer) submitPocBatchV1(goCtx context.Context, msg *types.MsgSubmitP
 	}
 
 	// Regular PoC logic
-	regularParams, err := k.Keeper.GetParams(goCtx)
+	regularParams, err := k.GetParams(goCtx)
 	if err != nil {
 		return nil, err
 	}
 	epochParams := regularParams.EpochParams
-	upcomingEpoch, found := k.Keeper.GetUpcomingEpoch(ctx)
+	upcomingEpoch, found := k.GetUpcomingEpoch(ctx)
 	if !found {
 		k.LogError(PocFailureTag+"[SubmitPocBatch] Failed to get upcoming epoch", types.PoC,
 			"participant", msg.Creator,

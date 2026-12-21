@@ -10,27 +10,14 @@ import (
 )
 
 // SubmitPocValidationsV2 handles batch submission of PoC v2 validations.
-func (k msgServer) SubmitPocValidationsV2(goCtx context.Context, msg *types.MsgSubmitPocValidationsV2) (*types.MsgSubmitPocValidationsV2Response, error) {
-	params, err := k.GetParams(goCtx)
-	if err != nil {
-		return nil, err
-	}
-	if len(msg.Validations) == 0 {
-		return nil, sdkerrors.Wrap(types.ErrIllegalState, "validations must not be empty")
-	}
-	if len(msg.Validations) > params.GetEpochValidationParams().ValidationsPerMessageLimit() {
-		return nil, sdkerrors.Wrap(types.ErrIllegalState, "too many validations in one message")
-	}
-	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
-		return nil, err
-	}
+func (k Keeper) SubmitPocValidationsV2(goCtx context.Context, msg *types.MsgSubmitPocValidationsV2, params types.Params) (*types.MsgSubmitPocValidationsV2Response, error) {
 
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	currentBlockHeight := ctx.BlockHeight()
 	startBlockHeight := msg.PocStageStartBlockHeight
 
 	// Check for active confirmation PoC event
-	activeEvent, isActive, err := k.Keeper.GetActiveConfirmationPoCEvent(ctx)
+	activeEvent, isActive, err := k.GetActiveConfirmationPoCEvent(ctx)
 	if err != nil {
 		k.LogError(PocFailureTag+"[SubmitPocValidationsV2] Error checking confirmation PoC event", types.PoC, "error", err)
 	}
@@ -82,12 +69,12 @@ func (k msgServer) SubmitPocValidationsV2(goCtx context.Context, msg *types.MsgS
 		}
 	} else {
 		// Regular PoC logic
-		regularParams, err := k.Keeper.GetParams(ctx)
+		regularParams, err := k.GetParams(ctx)
 		if err != nil {
 			return nil, err
 		}
 		epochParams := regularParams.EpochParams
-		upcomingEpoch, found := k.Keeper.GetUpcomingEpoch(ctx)
+		upcomingEpoch, found := k.GetUpcomingEpoch(ctx)
 		if !found {
 			k.LogError(PocFailureTag+"[SubmitPocValidationsV2] Failed to get upcoming epoch", types.PoC,
 				"validatorParticipant", msg.Creator,

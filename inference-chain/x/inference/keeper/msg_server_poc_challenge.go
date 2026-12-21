@@ -10,17 +10,7 @@ import (
 	"github.com/productscience/inference/x/inference/types"
 )
 
-func (k msgServer) CreatePoCChallenge(goCtx context.Context, msg *types.MsgCreatePoCChallenge) (*types.MsgCreatePoCChallengeResponse, error) {
-	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
-		return nil, err
-	}
-	return k.Keeper.CreatePoCChallenge(goCtx, msg)
-}
-
-func (k msgServer) PoCChallengeStoreCommit(goCtx context.Context, msg *types.MsgPoCChallengeStoreCommit) (*types.MsgPoCChallengeStoreCommitResponse, error) {
-	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
-		return nil, err
-	}
+func (k Keeper) PoCChallengeStoreCommit(goCtx context.Context, msg *types.MsgPoCChallengeStoreCommit) (*types.MsgPoCChallengeStoreCommitResponse, error) {
 	if len(msg.Entries) == 0 {
 		return nil, sdkerrors.Wrap(types.ErrIllegalState, "entries must not be empty")
 	}
@@ -74,7 +64,7 @@ func (k msgServer) PoCChallengeStoreCommit(goCtx context.Context, msg *types.Msg
 	return &types.MsgPoCChallengeStoreCommitResponse{}, nil
 }
 
-func (k msgServer) loadExistingChallengeCommits(
+func (k Keeper) loadExistingChallengeCommits(
 	ctx context.Context,
 	addr sdk.AccAddress,
 ) (map[string]types.PoCV2StoreCommit, error) {
@@ -98,7 +88,7 @@ func (k msgServer) loadExistingChallengeCommits(
 	return existingByModel, nil
 }
 
-func (k msgServer) persistChallengeCommitUpdates(
+func (k Keeper) persistChallengeCommitUpdates(
 	ctx context.Context,
 	creator string,
 	startBlockHeight int64,
@@ -128,10 +118,7 @@ func (k msgServer) persistChallengeCommitUpdates(
 	return nil
 }
 
-func (k msgServer) SubmitPoCChallengeValidations(goCtx context.Context, msg *types.MsgSubmitPoCChallengeValidations) (*types.MsgSubmitPoCChallengeValidationsResponse, error) {
-	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
-		return nil, err
-	}
+func (k Keeper) SubmitPoCChallengeValidations(goCtx context.Context, msg *types.MsgSubmitPoCChallengeValidations) (*types.MsgSubmitPoCChallengeValidationsResponse, error) {
 	params, err := k.GetParams(goCtx)
 	if err != nil {
 		return nil, err
@@ -224,7 +211,7 @@ func (k msgServer) SubmitPoCChallengeValidations(goCtx context.Context, msg *typ
 	return &types.MsgSubmitPoCChallengeValidationsResponse{}, nil
 }
 
-func (k msgServer) validateChallengeVoteWindow(ctx context.Context, height, startBlockHeight int64, params types.Params) error {
+func (k Keeper) validateChallengeVoteWindow(ctx context.Context, height, startBlockHeight int64, params types.Params) error {
 	if params.EpochParams == nil {
 		return sdkerrors.Wrap(types.ErrIllegalState, "epoch params not set")
 	}

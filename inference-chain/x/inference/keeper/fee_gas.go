@@ -271,3 +271,15 @@ func (k Keeper) ChargeStaticGas(ctx sdk.Context, msg sdk.Msg) error {
 	ctx.GasMeter().ConsumeGas(storetypes.Gas(static.Gas), "fee_group_extra")
 	return nil
 }
+
+// checkedMul returns a*b and true if the multiplication overflows uint64.
+func checkedMul(a, b uint64) (uint64, bool) {
+	if a == 0 || b == 0 {
+		return 0, false
+	}
+	result := a * b
+	if result/a != b {
+		return 0, true
+	}
+	return result, false
+}

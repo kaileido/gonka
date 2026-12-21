@@ -8,7 +8,6 @@ import (
 	"cosmossdk.io/collections"
 	sdkerrors "cosmossdk.io/errors"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	"github.com/cosmos/cosmos-sdk/x/group"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/shopspring/decimal"
 )
@@ -586,35 +585,6 @@ func (k Keeper) payLockedChallengePayment(ctx context.Context, ch types.PoCChall
 	default:
 		return fmt.Errorf("challenge %s is not terminal", ch.Target)
 	}
-}
-
-// filterOutChallengeParticipants removes members currently under challenge.
-// Hardware is on challenge PoC, so they must not receive new inference work.
-func (k Keeper) filterOutChallengeParticipants(ctx context.Context, members []*group.GroupMember) []*group.GroupMember {
-	blocked := make(map[string]struct{})
-	list, err := k.ListPoCChallenges(ctx)
-	if err != nil {
-		return members
-	}
-	for _, ch := range list {
-		if k.IsUnderChallenge(ctx, ch.Target) {
-			blocked[ch.Target] = struct{}{}
-		}
-	}
-	if len(blocked) == 0 {
-		return members
-	}
-	filtered := make([]*group.GroupMember, 0, len(members))
-	for _, member := range members {
-		if member == nil || member.Member == nil {
-			continue
-		}
-		if _, ok := blocked[member.Member.Address]; ok {
-			continue
-		}
-		filtered = append(filtered, member)
-	}
-	return filtered
 }
 
 func (k Keeper) WaiveDevshardMissesForActiveChallenge(

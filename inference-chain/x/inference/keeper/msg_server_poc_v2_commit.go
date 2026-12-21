@@ -24,11 +24,8 @@ type pocV2CommitUpdate struct {
 	isNew      bool
 }
 
-// PoCV2StoreCommit handles submission of off-chain artifact store commits.
-func (k msgServer) PoCV2StoreCommit(goCtx context.Context, msg *types.MsgPoCV2StoreCommit) (*types.MsgPoCV2StoreCommitResponse, error) {
-	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
-		return nil, err
-	}
+// HandlePoCV2StoreCommit handles submission of off-chain artifact store commits.
+func (k Keeper) HandlePoCV2StoreCommit(goCtx context.Context, msg *types.MsgPoCV2StoreCommit) (*types.MsgPoCV2StoreCommitResponse, error) {
 
 	params, err := k.GetParams(goCtx)
 	if err != nil {
@@ -40,7 +37,7 @@ func (k msgServer) PoCV2StoreCommit(goCtx context.Context, msg *types.MsgPoCV2St
 	startBlockHeight := msg.PocStageStartBlockHeight
 
 	// Check for active confirmation PoC event
-	activeEvent, isActive, err := k.Keeper.GetActiveConfirmationPoCEvent(ctx)
+	activeEvent, isActive, err := k.GetActiveConfirmationPoCEvent(ctx)
 	if err != nil {
 		k.LogError(PocFailureTag+"[PoCV2StoreCommit] Error checking confirmation PoC event", types.PoC, "error", err)
 	}
@@ -80,7 +77,7 @@ func (k msgServer) PoCV2StoreCommit(goCtx context.Context, msg *types.MsgPoCV2St
 		}
 	} else {
 		epochParams := params.EpochParams
-		upcomingEpoch, found := k.Keeper.GetUpcomingEpoch(ctx)
+		upcomingEpoch, found := k.GetUpcomingEpoch(ctx)
 		if !found {
 			return nil, sdkerrors.Wrap(types.ErrUpcomingEpochNotFound, "failed to get upcoming epoch")
 		}
@@ -150,7 +147,7 @@ func (k Keeper) CheckEpochModelCommit(
 	return nil
 }
 
-func (k msgServer) loadExistingPoCV2StoreCommits(
+func (k Keeper) loadExistingPoCV2StoreCommits(
 	ctx context.Context,
 	startBlockHeight int64,
 	addr sdk.AccAddress,
@@ -178,7 +175,7 @@ func (k msgServer) loadExistingPoCV2StoreCommits(
 	return existingByModel, nil
 }
 
-func (k msgServer) buildPoCV2CommitUpdates(
+func (k Keeper) buildPoCV2CommitUpdates(
 	ctx context.Context,
 	currentBlockHeight int64,
 	entries []*types.PoCV2CommitEntry,
@@ -219,7 +216,7 @@ func (k msgServer) buildPoCV2CommitUpdates(
 	return updates, totalCountDelta, newCommitKeyCount, nil
 }
 
-func (k msgServer) buildPoCV2CommitUpdate(
+func (k Keeper) buildPoCV2CommitUpdate(
 	ctx context.Context,
 	currentBlockHeight int64,
 	existingByModel map[string]types.PoCV2StoreCommit,
@@ -276,7 +273,7 @@ func (k msgServer) buildPoCV2CommitUpdate(
 	}, nil
 }
 
-func (k msgServer) persistPoCV2CommitUpdates(
+func (k Keeper) persistPoCV2CommitUpdates(
 	ctx context.Context,
 	creator string,
 	startBlockHeight int64,
@@ -310,27 +307,8 @@ func (k msgServer) persistPoCV2CommitUpdates(
 	return nil
 }
 
-// checkedMul returns a*b and true if the multiplication overflows uint64.
-func checkedMul(a, b uint64) (uint64, bool) {
-	if a == 0 || b == 0 {
-		return 0, false
-	}
-	result := a * b
-	if result/a != b {
-		return 0, true
-	}
-	return result, false
-}
-
-// MLNodeWeightDistribution handles submission of per-node weight distribution.
-func (k msgServer) MLNodeWeightDistribution(goCtx context.Context, msg *types.MsgMLNodeWeightDistribution) (*types.MsgMLNodeWeightDistributionResponse, error) {
-	// Bound the decoded message before permission, window, or store lookups.
-	if err := msg.ValidateRawBounds(); err != nil {
-		return nil, err
-	}
-	if err := k.CheckPermission(goCtx, msg, ParticipantPermission); err != nil {
-		return nil, err
-	}
+// HandleMLNodeWeightDistribution handles submission of per-node weight distribution.
+func (k Keeper) HandleMLNodeWeightDistribution(goCtx context.Context, msg *types.MsgMLNodeWeightDistribution) (*types.MsgMLNodeWeightDistributionResponse, error) {
 
 	params, err := k.GetParams(goCtx)
 	if err != nil {
@@ -342,7 +320,7 @@ func (k msgServer) MLNodeWeightDistribution(goCtx context.Context, msg *types.Ms
 	startBlockHeight := msg.PocStageStartBlockHeight
 
 	// Check for active confirmation PoC event
-	activeEvent, isActive, err := k.Keeper.GetActiveConfirmationPoCEvent(ctx)
+	activeEvent, isActive, err := k.GetActiveConfirmationPoCEvent(ctx)
 	if err != nil {
 		k.LogError(PocFailureTag+"[MLNodeWeightDistribution] Error checking confirmation PoC event", types.PoC, "error", err)
 	}
@@ -380,12 +358,12 @@ func (k msgServer) MLNodeWeightDistribution(goCtx context.Context, msg *types.Ms
 			return nil, sdkerrors.Wrap(types.ErrPocTooLate, "confirmation PoC validation window closed")
 		}
 	} else {
-		regularParams, err := k.Keeper.GetParams(goCtx)
+		regularParams, err := k.GetParams(goCtx)
 		if err != nil {
 			return nil, err
 		}
 		epochParams := regularParams.EpochParams
-		upcomingEpoch, found := k.Keeper.GetUpcomingEpoch(ctx)
+		upcomingEpoch, found := k.GetUpcomingEpoch(ctx)
 		if !found {
 			return nil, sdkerrors.Wrap(types.ErrUpcomingEpochNotFound, "failed to get upcoming epoch")
 		}
