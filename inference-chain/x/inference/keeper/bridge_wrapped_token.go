@@ -415,19 +415,6 @@ func (k Keeper) SetWrappedTokenCodeID(ctx sdk.Context, codeID uint64) error {
 	return nil
 }
 
-// ClearWrappedTokenCodeID removes the stored wrapped token code ID from state.
-// Returns true if the value existed and was deleted.
-func (k Keeper) ClearWrappedTokenCodeID(ctx sdk.Context) bool {
-	if err := k.WrappedTokenCodeIDItem.Remove(ctx); err != nil {
-		if errors.Is(err, collections.ErrNotFound) {
-			return false
-		}
-		k.LogError("Bridge exchange: Failed to clear wrapped token code ID", types.Messages, "error", err)
-		return false
-	}
-	return true
-}
-
 // MigrateAllWrappedTokenContracts migrates all known wrapped token contract instances to the given code ID.
 // The governance account is the admin of these instances, so it can invoke Migrate.
 // migrateMsg can be nil or an empty JSON object when no special migration data is needed.

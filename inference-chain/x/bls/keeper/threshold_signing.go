@@ -628,15 +628,6 @@ func (k Keeper) aggregatePartialSignatures(partialSigs []types.PartialSignature,
 	return k.aggregateBLSPartialSignaturesBlst(partialSigs)
 }
 
-// StoreThresholdSigningRequest exposes storeThresholdSigningRequest so
-// out-of-package migration code (e.g. the v0.2.12 upgrade handler) can
-// drive the sync-and-strip pass that splits legacy inline
-// PartialSignatures into per-submitter sub-keys. Handlers in this
-// package should continue to call storeThresholdSigningRequest directly.
-func (k Keeper) StoreThresholdSigningRequest(ctx sdk.Context, request *types.ThresholdSigningRequest) error {
-	return k.storeThresholdSigningRequest(ctx, request)
-}
-
 // storeThresholdSigningRequest stores a threshold signing request.
 //
 // PartialSignatures are persisted out-of-band under per-submitter sub-keys
