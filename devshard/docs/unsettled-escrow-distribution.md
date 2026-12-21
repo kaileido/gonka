@@ -8,4 +8,4 @@ A settled escrow pays hosts for the work they signed and returns the rest to the
 
 This is a deliberate temporary rule. Devshard is still experimental, and miss and validation records are not yet trusted enough to cut a host's reward from them automatically. While that is true, settlement is submitted by hand, so a host is not left unpaid because a miss or a validation was wrong. Splitting an escrow that never settles is the same choice: the funds go to the hosts rather than being held back. It is not the target design. The target is a settlement that pays for served work and applies misses and invalidations once those records are reliable.
 
-The rule lives in `DevshardQuorumFor` (`inference-chain/x/inference/keeper/devshard_settlement.go`) and `distributeUnsettledEscrow` (`inference-chain/x/inference/keeper/devshard_pruning.go`). The short note is in [attacks.md](./attacks.md).
+The rule lives in `DevshardQuorumFor` (`inference-chain/x/inference/keeper/devshard_settlement.go`) and `distributeUnsettledEscrow` (`inference-chain/x/inference/settle/devshard_pruning.go`). The short note is in [attacks.md](./attacks.md).

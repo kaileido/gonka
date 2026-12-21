@@ -10,6 +10,7 @@ import (
 	sdkmath "cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -94,7 +95,7 @@ func (k msgServer) FundAdditionalWorkCoins(ctx context.Context, msg *types.MsgFu
 
 // Run once in the account settlement cache, before either claim or direct payout.
 // Entries are ordered by pool. Only approved markets and settled slots create rows.
-func (k Keeper) applyAdditionalWorkCoins(ctx sdk.Context, epoch uint64, participants []types.Participant, amounts []*SettleResult, rate uint32) error {
+func (k Keeper) ApplyAdditionalWorkCoins(ctx sdk.Context, epoch uint64, participants []types.Participant, amounts []*settle.SettleResult, rate uint32) error {
 	it, err := k.AdditionalWork.Iterate(ctx, collections.NewPrefixedTripleRange[uint64, string, string](epoch))
 	if err != nil {
 		return err

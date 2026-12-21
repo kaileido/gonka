@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	"github.com/productscience/inference/x/inference/keeper"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -121,7 +122,7 @@ func TestWorkCoinsLegacyState(t *testing.T) {
 	_, err := k.StoreDevshardEscrow(ctx, &escrow, 1)
 	require.NoError(t, err)
 	mocks.BankKeeper.EXPECT().SendCoinsFromModuleToAccount(gomock.Any(), types.ModuleName, gomock.Any(), sdk.NewCoins(sdk.NewInt64Coin(types.BaseCoin, 100)), "devshard_escrow_unsettled_distribution")
-	require.NoError(t, k.GetDevshardPruner(types.Params{TokenomicsParams: &tokenomics}).Prune(ctx, k, 7))
+	require.NoError(t, keeper.PruneDevshardWithParamsForTesting(k, ctx, types.Params{TokenomicsParams: &tokenomics}, 7))
 	_, found := k.GetDevshardEscrow(ctx, 1)
 	require.False(t, found)
 }
@@ -232,7 +233,7 @@ func TestDevshardBurnPruning(t *testing.T) {
 				}
 			}
 			params := types.Params{TokenomicsParams: &types.TokenomicsParams{WorkCoinsBurnRateBps: tc.rate}}
-			require.NoError(t, k.GetDevshardPruner(params).Prune(ctx, k, 3))
+			require.NoError(t, keeper.PruneDevshardWithParamsForTesting(k, ctx, params, 3))
 			_, found := k.GetDevshardEscrow(ctx, 1)
 			require.False(t, found)
 			data, _ := k.GetTokenomicsData(ctx)

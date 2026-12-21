@@ -1,4 +1,4 @@
-package keeper
+package settle
 
 import (
 	"context"
@@ -244,7 +244,7 @@ func (k *Keeper) SettleAccounts(ctx context.Context, currentEpochIndex uint64, p
 	// Commit payouts and balance resets together.
 	cacheCtx, writeFn := sdkCtx.CacheContext()
 	if closeErr == nil {
-		if err := k.applyAdditionalWorkCoins(
+		if err := k.ApplyAdditionalWorkCoins(
 			cacheCtx, currentEpochIndex, allParticipants, amounts,
 			params.TokenomicsParams.GetWorkCoinsBurnRateBps(),
 		); err != nil {

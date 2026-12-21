@@ -9,7 +9,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	keeper2 "github.com/productscience/inference/testutil/keeper"
-	inference "github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/require"
 )
@@ -20,30 +20,30 @@ func createTestLogger(t *testing.T) log.Logger {
 }
 
 func calcExpectedRewards(epochIndex int64, params types.Params) uint64 {
-	value, _ := inference.CalculateFixedEpochReward(uint64(epochIndex-1), params.BitcoinRewardParams.InitialEpochReward, params.BitcoinRewardParams.DecayRate)
+	value, _ := settle.CalculateFixedEpochReward(uint64(epochIndex-1), params.BitcoinRewardParams.InitialEpochReward, params.BitcoinRewardParams.DecayRate)
 	return value
 }
 
 func TestCheckAndPunishForDowntimeResult(t *testing.T) {
 	p0 := types.DecimalFromFloat(0.1)
 
-	reward, passed := inference.CheckAndPunishForDowntime(100, 10, 50, p0)
+	reward, passed := settle.CheckAndPunishForDowntime(100, 10, 50, p0)
 	require.True(t, passed)
 	require.Equal(t, uint64(50), reward)
 
-	reward, passed = inference.CheckAndPunishForDowntime(100, 50, 50, p0)
+	reward, passed = settle.CheckAndPunishForDowntime(100, 50, 50, p0)
 	require.False(t, passed)
 	require.Zero(t, reward)
 
-	reward, passed = inference.CheckAndPunishForDowntime(0, 0, 50, p0)
+	reward, passed = settle.CheckAndPunishForDowntime(0, 0, 50, p0)
 	require.True(t, passed)
 	require.Equal(t, uint64(50), reward)
 
-	reward, passed = inference.CheckAndPunishForDowntime(1, 2, 50, p0)
+	reward, passed = settle.CheckAndPunishForDowntime(1, 2, 50, p0)
 	require.True(t, passed)
 	require.Equal(t, uint64(50), reward)
 
-	reward, passed = inference.CheckAndPunishForDowntime(100, 10, 0, p0)
+	reward, passed = settle.CheckAndPunishForDowntime(100, 10, 0, p0)
 	require.True(t, passed)
 	require.Zero(t, reward)
 }
@@ -68,7 +68,7 @@ func TestDowntimeFailuresDoNotUseRewardZero(t *testing.T) {
 		},
 	}
 
-	failed := inference.CheckAndPunishForDowntimeForParticipants(
+	failed := settle.CheckAndPunishForDowntimeForParticipants(
 		participants,
 		map[string]uint64{"passed": 0, "failed": 0},
 		types.DecimalFromFloat(0.1),

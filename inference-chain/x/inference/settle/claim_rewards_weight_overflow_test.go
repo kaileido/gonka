@@ -1,4 +1,4 @@
-package keeper_test
+package settle_test
 
 import (
 	"math"
@@ -6,14 +6,16 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/productscience/inference/testutil"
-	"github.com/productscience/inference/x/inference/keeper"
+	keepertest "github.com/productscience/inference/testutil/keeper"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/require"
 )
 
 // Validation sampling must not silently drop an inference when summed epoch weights exceed uint32.
 func TestClaimRewards_WeightAggregationAboveUint32_StillSamples(t *testing.T) {
-	k, ms, ctx, _ := setupKeeperWithMocks(t)
+	k, ctx, _ := keepertest.InferenceKeeperReturningMocks(t)
+	sdk.GetConfig().SetBech32PrefixForAccount("gonka", "gonka")
 	sdkCtx := sdk.UnwrapSDKContext(ctx)
 	epochIndex := uint64(100)
 	epoch := types.Epoch{Index: epochIndex, PocStartBlockHeight: 1000}
@@ -46,7 +48,7 @@ func TestClaimRewards_WeightAggregationAboveUint32_StillSamples(t *testing.T) {
 	}
 	k.SetInferenceValidationDetails(sdkCtx, inf)
 
-	got, err := keeper.GetMustBeValidatedInferencesForTesting(ms, sdkCtx, &types.MsgClaimRewards{
+	got, err := settle.GetMustBeValidatedInferencesForTesting(settle.Keeper{Host: &k}, sdkCtx, &types.MsgClaimRewards{
 		Creator:    testutil.Creator,
 		EpochIndex: epochIndex,
 		Seed:       42,

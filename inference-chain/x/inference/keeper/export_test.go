@@ -12,10 +12,17 @@ import (
 	"github.com/productscience/inference/x/inference/types"
 )
 
-// GetMustBeValidatedInferencesForTesting exposes the unexported handler method
-// for direct unit testing of validation-sampling overflow behaviour.
-func GetMustBeValidatedInferencesForTesting(ms types.MsgServer, ctx sdk.Context, msg *types.MsgClaimRewards) ([]string, error) {
-	return ms.(*msgServer).getMustBeValidatedInferences(ctx, msg)
+func PruneDevshardForTesting(k Keeper, ctx sdk.Context, currentEpoch int64) error {
+	params, err := k.GetParams(ctx)
+	if err != nil {
+		return err
+	}
+	return PruneDevshardWithParamsForTesting(k, ctx, params, currentEpoch)
+}
+
+func PruneDevshardWithParamsForTesting(k Keeper, ctx sdk.Context, params types.Params, currentEpoch int64) error {
+	unit := k.settleUnit()
+	return unit.GetDevshardPruner(params).Prune(ctx, unit, currentEpoch)
 }
 
 func CheckPoCV2StoreCommitRecheckOverlapForTesting(k Keeper, ctx sdk.Context, msg *types.MsgPoCV2StoreCommit) error {
