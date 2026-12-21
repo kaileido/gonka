@@ -58,6 +58,32 @@ var canonicalReadOnlyRoutes = append(
 	canonicalOptionalReadOnlyRoutes...,
 )
 
+const proxyEventsPath = "/v2/events"
+
+// canonicalPublicV2Routes is the /v2 set the proxy publishes to edge-api besides proxyEventsPath (EDGE_API_V2_ROUTE_PATHS_DEFAULT).
+var canonicalPublicV2Routes = []string{
+	"/v2/status",
+	"/v2/versions",
+	"/v2/epochs/current",
+	"/v2/epochs/{epoch}/participants",
+	"/v2/participants",
+	"/v2/models",
+	"/v2/pricing",
+	"/v2/governance/models",
+	"/v2/restrictions",
+	"/v2/restrictions/exemptions",
+	"/v2/restrictions/exemptions/{id}/usage/{account}",
+	"/v2/bridge/addresses",
+	"/v2/bls/epochs/{id}",
+	"/v2/bls/signatures/{id}",
+}
+
+// v2RoutesNotPublished are served by edge-api but not published: dapi owns the first path and the second stays private.
+var v2RoutesNotPublished = []string{
+	"/v2/participants/{address}",
+	"/v2/poc/batches",
+}
+
 func TestReadOnlyRouteCount(t *testing.T) {
 	assert.Len(t, canonicalPublicReadOnlyRoutes, 17)
 	assert.Len(t, edgeAPIOnlyRoutes, 1)
@@ -166,4 +192,75 @@ func extractQuotedSection(script, start string) string {
 		return ""
 	}
 	return rest[:j]
+}
+
+// Test flow:
+//  1. Read the /v2 route list EDGE_API_V2_ROUTE_PATHS_DEFAULT from proxy/entrypoint.sh.
+//  2. Expect it to equal canonicalPublicV2Routes and not to list the event stream, which has a location of its own.
+func TestProxyEntrypointV2RoutesMatchCanonical(t *testing.T) {
+	got := loadProxyV2RoutePaths(t, "EDGE_API_V2_ROUTE_PATHS_DEFAULT='")
+	sort.Strings(got)
+	want := append([]string(nil), canonicalPublicV2Routes...)
+	sort.Strings(want)
+	assert.Equal(t, want, got)
+	assert.NotContains(t, got, proxyEventsPath)
+}
+
+// Test flow:
+//  1. Read the paths of openapi.v2.yaml.
+//  2. Expect the published routes, the event stream and the two unpublished routes, so a new /v2 route fails here until it is placed.
+func TestOpenAPIV2PathsAreThePublishedRoutesEventsAndTheUnpublished(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	contents, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "openapi.v2.yaml"))
+	require.NoError(t, err)
+	var got []string
+	for _, match := range regexp.MustCompile(`(?m)^  (/v2/[^:]+):`).FindAllStringSubmatch(string(contents), -1) {
+		got = append(got, match[1])
+	}
+	want := append(append(append([]string(nil), canonicalPublicV2Routes...), proxyEventsPath), v2RoutesNotPublished...)
+	sort.Strings(got)
+	sort.Strings(want)
+	assert.Equal(t, want, got)
+}
+
+// Test flow:
+//  1. Cut the /v2/events location out of proxy/entrypoint.sh.
+//  2. Expect it to proxy to edge-api over HTTP/1.1 with buffering and gzip off and the long transfer timeout as read timeout.
+func TestProxyEntrypointEventsLocationIsUnbufferedAndLongLived(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	contents, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "proxy", "entrypoint.sh"))
+	require.NoError(t, err)
+	script := string(contents)
+	start := strings.Index(script, "location = "+proxyEventsPath+" {")
+	require.GreaterOrEqual(t, start, 0, "events location not found in proxy/entrypoint.sh")
+	length := strings.Index(script[start:], "\n        }\n")
+	require.Positive(t, length, "events location is not closed")
+	block := script[start : start+length]
+	for _, directive := range []string{
+		"proxy_pass http://edge_api_backend;",
+		"proxy_http_version 1.1;",
+		"proxy_buffering off;",
+		"gzip off;",
+		"proxy_read_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;",
+	} {
+		assert.Contains(t, block, directive)
+	}
+}
+
+func loadProxyV2RoutePaths(t *testing.T, startMarker string) []string {
+	t.Helper()
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	contents, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "proxy", "entrypoint.sh"))
+	require.NoError(t, err)
+	section := extractQuotedSection(string(contents), startMarker)
+	matches := regexp.MustCompile(`(?m)^(/v2/[^\s']+)`).FindAllStringSubmatch(section, -1)
+	require.NotEmpty(t, matches, "%s not found in proxy/entrypoint.sh", startMarker)
+	paths := make([]string, 0, len(matches))
+	for _, match := range matches {
+		paths = append(paths, strings.TrimSpace(match[1]))
+	}
+	return paths
 }

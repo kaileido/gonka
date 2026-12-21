@@ -50,6 +50,7 @@ type Server struct {
 	chainReads          *chainGate
 	localChainReads     *chainGate
 	inferenceReads      *chainGate
+	edgeAPINow          func() time.Time
 }
 
 // ServerOption configures optional Server dependencies.
@@ -59,6 +60,13 @@ type ServerOption func(*Server)
 func WithArtifactStore(store *artifacts.ManagedArtifactStore) ServerOption {
 	return func(s *Server) {
 		s.artifactStore = store
+	}
+}
+
+// WithEdgeAPIClock sets the clock that bounds proxied edge-api requests; the default is time.Now.
+func WithEdgeAPIClock(now func() time.Time) ServerOption {
+	return func(s *Server) {
+		s.edgeAPINow = now
 	}
 }
 
@@ -97,6 +105,7 @@ func NewServer(
 		localChainReads:     newChainGate(chainReadSlots, chainReadWait),
 		inferenceReads:      newChainGate(inferenceReadSlots, inferenceReadWait),
 		httpClient:          NewNoRedirectClient(httpClientTimeout),
+		edgeAPINow:          time.Now,
 	}
 
 	for _, opt := range opts {

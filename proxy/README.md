@@ -205,6 +205,7 @@ HA requests get `Devshard-Ha: true`; `devshardd` then requires
 
 - **edge-api (public Tier A)** — status, models, pricing, participants (GET), epochs, restrictions, BLS, bridge addresses, poc-batches
 - **edge-api (optional)** — `verify-proof` / `verify-block` / `debug/*`; private by default (`EDGE_API_EXPOSE_OPTIONAL_ROUTES=false` → 403). Opt in when needed; auth can be enforced in nginx before this proxy.
+- **edge-api (`/v2`)** — the typed read routes listed in `EDGE_API_V2_ROUTE_PATHS_DEFAULT` and `GET /v2/events`, a server-sent event stream with buffering off and `proxy_read_timeout` set to `GONKA_API_TRANSFER_TIMEOUT`, longer than the 15 second heartbeat edge-api sends. Both appear only when `EDGE_API_SERVICE_NAME` is set. `/v2/participants/{address}` and `/v2/accounts/{address}` stay with dapi, and `/v2/poc/batches` is not published.
 - **dapi (`api`)** — inference and node operations: chat/completions, inference payloads, PoC proofs, stats, bridge queue, participant registration (`POST /v1/participants`)
 - **versiond** — devshard sessions: `/v1/devshard/*` is rewritten internally to `/devshard/v1/*`, then proxied like other `/devshard/` traffic
 

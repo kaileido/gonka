@@ -140,6 +140,8 @@ services:
       # ML-node ping job (dapi → broker inventory /readyz, later /api/v1/clock).
       # Observability only. true stops the job; interval/timeout/concurrency are not env-wired (15s/2s/8).
       - DAPI_API__MLNODE_PING_DISABLED=${DAPI_API__MLNODE_PING_DISABLED:-false}
+      # Base URL of edge-api: dapi proxies its deprecated /v1 query routes and the /v2 reads there. Empty serves the /v1 routes in-process.
+      - DAPI_API__EDGE_API_URL=${EDGE_API_URL:-}
       # Optional OpenTelemetry configuration
       - DAPI_OTEL_ENABLED=${DAPI_OTEL_ENABLED:-false}
       - OTEL_ENDPOINT=${OTEL_ENDPOINT:-}

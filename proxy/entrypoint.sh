@@ -61,6 +61,24 @@ EDGE_API_OPTIONAL_ROUTE_PATHS_DEFAULT='
 /v1/debug/pubkey-to-addr/{pubkey}
 /v1/debug/verify/{height}
 '
+# Public /v2 routes served by edge-api (published when EDGE_API_SERVICE_NAME is set), besides /v2/events below.
+# /v2/participants/{address} stays dapi's and /v2/poc/batches is not published.
+EDGE_API_V2_ROUTE_PATHS_DEFAULT='
+/v2/status
+/v2/versions
+/v2/epochs/current
+/v2/epochs/{epoch}/participants
+/v2/participants
+/v2/models
+/v2/pricing
+/v2/governance/models
+/v2/restrictions
+/v2/restrictions/exemptions
+/v2/restrictions/exemptions/{id}/usage/{account}
+/v2/bridge/addresses
+/v2/bls/epochs/{id}
+/v2/bls/signatures/{id}
+'
 if [ -z "${EDGE_API_ROUTE_PATHS:-}" ]; then
     EDGE_API_ROUTE_PATHS=$EDGE_API_ROUTE_PATHS_DEFAULT
 fi
@@ -1209,6 +1227,45 @@ append_edge_api_route_locations() {
     done
 }
 
+# /v2/events is a long-lived server-sent event stream: no buffering, and a read
+# timeout above the 15 second heartbeat edge-api sends on an idle stream.
+append_edge_api_events_location() {
+    if [ -z "${EDGE_API_SERVICE_NAME}" ]; then
+        return
+    fi
+    for blocked_route in $GONKA_API_BLOCKED_ROUTES; do
+        if [ "$(echo "$blocked_route" | sed 's|^/||')" = "events" ]; then
+            return
+        fi
+    done
+
+    API_VERSION_LOCATIONS="${API_VERSION_LOCATIONS}
+        # edge-api server-sent events
+        location = /v2/events {
+            set \$limit_zone_name \"GNKAPI\";
+            ${LIMIT_REQ_RULE_GONKA_API}
+            ${LIMIT_CONN_RULE_GONKA_API}
+            proxy_pass http://edge_api_backend;
+            proxy_http_version 1.1;
+            proxy_set_header Connection \"\";
+            proxy_set_header Host \$\$host;
+            proxy_set_header X-Real-IP \$\$remote_addr;
+            proxy_set_header X-Forwarded-For \$\$proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto \$\$scheme;
+            proxy_set_header Authorization \$\$http_authorization;
+
+            ${CORS_CONFIG}
+
+            proxy_buffering off;
+            proxy_request_buffering off;
+            gzip off;
+            proxy_connect_timeout ${GONKA_API_CONNECT_TIMEOUT}s;
+            proxy_send_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;
+            proxy_read_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;
+        }
+    "
+}
+
 # --------------------------------------------------------------------------------
 # Generate Blocked Routes Configuration
 # --------------------------------------------------------------------------------
@@ -1221,6 +1278,8 @@ BLOCKED_ROUTES_CONFIG=""
 EXEMPT_ROUTES_CONFIG=""
 
 append_edge_api_route_locations "$EDGE_API_ROUTE_PATHS"
+append_edge_api_route_locations "$EDGE_API_V2_ROUTE_PATHS_DEFAULT"
+append_edge_api_events_location
 if [ "${EDGE_API_EXPOSE_OPTIONAL_ROUTES}" = "true" ]; then
     OPTIONAL_EDGE_API_TO_APPEND=""
     set -f
