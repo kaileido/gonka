@@ -32,7 +32,7 @@ The raw transactions of the stored heights are part of `fb/`, so the store holds
 
 `gonka.stream.v1.Stream/Subscribe(SubscribeRequest) returns (stream StreamEvent)`, defined in [`inference-chain/proto/gonka/stream/v1/subscribe.proto`](../inference-chain/proto/gonka/stream/v1/subscribe.proto). The stream messages carry gogoproto time fields, so a client must force the codec `grpcapi.Codec()` (`grpc.ForceCodecV2`), as the cosmos-sdk clients do with their own.
 
-- `from_height = 0` starts after the tip. A height below the oldest held height fails with `OutOfRange` and a message that names the oldest held height. A request for `UNITS`, `EPOCH` or `PARAMS` below the oldest held changeset fails the same way.
+- `from_height = 0` starts after the tip and a negative `from_height` is refused (`InvalidArgument`, HTTP 400). At most `MaxSubscribers` (100, the client limit of the `/websocket` shim) gRPC and SSE subscriptions run at once; one more is refused with `ResourceExhausted` or HTTP 503. A height below the oldest held height fails with `OutOfRange` and a message that names the oldest held height. A request for `HEIGHTS`, `UNITS`, `EPOCH` or `PARAMS` below the oldest held changeset fails the same way, so `written_units` is never silently empty for a held height.
 - `topics` empty means every topic. `HEIGHTS` sends `num_txs` and the written units (store and first key byte) of each block. `EVENTS` sends each ABCI event of the transactions (`tx_index` is the position in the block, `tx_hash` its CometBFT hash) and of the block itself (`tx_index = -1`), filtered by `event_types`; the attribute keys and values are the strings the chain emitted. `UNITS` sends the writes whose store and key prefix match one of `units`. `EPOCH` sends the effective epoch index when a block writes it, `PARAMS` the stored inference params bytes when a block writes them.
 - A gap body (`GapBody`, heights `from_height` to `to_height`) is sent whatever the topics, at the first height it covers, whenever the stream passes heights readd did not receive. The epoch phase is not part of `EpochBody` yet.
 
@@ -63,7 +63,7 @@ Secondary indexes (feegrant, epoch performance, event, epoch snapshot and params
 ## Known limits
 
 - Nothing compares the chain id or the app hash of the stored heights with the node: if the node's data is reset and `<home>/data/readd` is kept, readd serves the old chain's `block_results` as `hit`; delete the readd store with the node's data.
-- The ingest reader has no read deadline on the socket, SSE has no keepalive comment and gRPC and SSE subscribers are not capped.
+- The ingest reader has no read deadline on the socket and SSE has no keepalive comment.
 - A stored gap is pruned only when a block is stored after it.
 - An allowed event type that contains a dot cannot be named in a `/websocket` query.
 - A negative `--retention-heights` or `--changeset-retention-heights` is refused; 0 selects the default.

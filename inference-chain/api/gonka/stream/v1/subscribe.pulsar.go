@@ -7131,7 +7131,7 @@ func (*StreamEvent_Params) isStreamEvent_Body() {}
 
 func (*StreamEvent_Gap) isStreamEvent_Body() {}
 
-// HeightBody is sent once per block on the HEIGHTS topic.
+// HeightBody is sent once per block on the HEIGHTS topic; written_units come from the changeset, so a block whose changeset is pruned is not held.
 type HeightBody struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

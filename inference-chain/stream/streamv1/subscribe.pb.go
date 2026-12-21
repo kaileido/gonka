@@ -364,7 +364,7 @@ func (*StreamEvent) XXX_OneofWrappers() []interface{} {
 	}
 }
 
-// HeightBody is sent once per block on the HEIGHTS topic.
+// HeightBody is sent once per block on the HEIGHTS topic; written_units come from the changeset, so a block whose changeset is pruned is not held.
 type HeightBody struct {
 	NumTxs       int64        `protobuf:"varint,1,opt,name=num_txs,json=numTxs,proto3" json:"num_txs,omitempty"`
 	WrittenUnits []*StoreUnit `protobuf:"bytes,2,rep,name=written_units,json=writtenUnits,proto3" json:"written_units,omitempty"`

@@ -120,8 +120,8 @@ func TestReplayThenLiveDeliversEachHeightOnce(t *testing.T) {
 
 // Test flow:
 // 1. Hold ten heights in a store that keeps five heights and two changesets.
-// 2. Subscribing from height 2 returns a NotHeldError that names 6 as the oldest held height.
-// 3. Subscribing to UNITS from height 7 names 9, the oldest held changeset.
+// 2. Subscribing to EVENTS from height 2 returns a NotHeldError that names 6 as the oldest held height.
+// 3. Subscribing to UNITS or HEIGHTS from height 7 names 9, the oldest held changeset, because both read the store writes.
 func TestSubscribeBelowTheHeldHistoryNamesTheOldestHeight(t *testing.T) {
 	heldStore := testframes.OpenStore(t, 5, 2)
 	hub := broker.New(heldStore)
@@ -131,13 +131,57 @@ func TestSubscribeBelowTheHeldHistoryNamesTheOldestHeight(t *testing.T) {
 	send := func([]*streamv1.StreamEvent) error { return nil }
 
 	var notHeld *broker.NotHeldError
-	err := hub.Subscribe(t.Context(), &streamv1.SubscribeRequest{FromHeight: 2, Topics: []streamv1.Topic{streamv1.Topic_HEIGHTS}}, send)
+	err := hub.Subscribe(t.Context(), &streamv1.SubscribeRequest{FromHeight: 2, Topics: []streamv1.Topic{streamv1.Topic_EVENTS}}, send)
 	require.ErrorAs(t, err, &notHeld)
 	require.Equal(t, int64(6), notHeld.Oldest)
 
-	err = hub.Subscribe(t.Context(), &streamv1.SubscribeRequest{FromHeight: 7, Topics: []streamv1.Topic{streamv1.Topic_UNITS}}, send)
-	require.ErrorAs(t, err, &notHeld)
-	require.Equal(t, int64(9), notHeld.Oldest)
+	for _, topic := range []streamv1.Topic{streamv1.Topic_UNITS, streamv1.Topic_HEIGHTS} {
+		err = hub.Subscribe(t.Context(), &streamv1.SubscribeRequest{FromHeight: 7, Topics: []streamv1.Topic{topic}}, send)
+		require.ErrorAs(t, err, &notHeld, topic.String())
+		require.Equal(t, int64(9), notHeld.Oldest, topic.String())
+		require.ErrorAs(t, hub.Check(&streamv1.SubscribeRequest{FromHeight: 7, Topics: []streamv1.Topic{topic}}), &notHeld, topic.String())
+	}
+}
+
+// Test flow:
+// 1. Hold heights 1, 2 and 5 to 8 and a gap for 3 and 4.
+// 2. Subscribe and Check with a from_height of -5 return ErrNegativeFromHeight and send nothing, instead of replaying from the gap.
+func TestNegativeFromHeightIsRefused(t *testing.T) {
+	heldStore := testframes.OpenStore(t, 100, 100)
+	hub := broker.New(heldStore)
+	for _, height := range []int64{1, 2, 5, 6, 7, 8} {
+		hold(t, heldStore, hub, height, nil)
+	}
+	require.NoError(t, heldStore.WriteGap(&streamv1.GapFrame{FromHeight: 3, ToHeight: 4, Reason: "dropped"}))
+	request := &streamv1.SubscribeRequest{FromHeight: -5, Topics: []streamv1.Topic{streamv1.Topic_HEIGHTS}}
+
+	sent := 0
+	err := hub.Subscribe(t.Context(), request, func([]*streamv1.StreamEvent) error {
+		sent++
+		return nil
+	})
+	require.ErrorIs(t, err, broker.ErrNegativeFromHeight)
+	require.Zero(t, sent)
+	require.ErrorIs(t, hub.Check(request), broker.ErrNegativeFromHeight)
+}
+
+// Test flow:
+// 1. Start MaxSubscribers subscriptions on a store that holds height 1.
+// 2. One more Subscribe and Check return ErrTooManySubscribers.
+// 3. After the subscriptions end, Check accepts a request again.
+func TestSubscribersOverTheLimitAreRefused(t *testing.T) {
+	heldStore := testframes.OpenStore(t, 100, 100)
+	hub := broker.New(heldStore)
+	hold(t, heldStore, hub, 1, nil)
+	release := testframes.HoldSubscribers(t, hub, 1)
+	request := &streamv1.SubscribeRequest{FromHeight: 1, Topics: []streamv1.Topic{streamv1.Topic_HEIGHTS}}
+
+	err := hub.Subscribe(t.Context(), request, func([]*streamv1.StreamEvent) error { return nil })
+	require.ErrorIs(t, err, broker.ErrTooManySubscribers)
+	require.ErrorIs(t, hub.Check(request), broker.ErrTooManySubscribers)
+
+	release()
+	require.NoError(t, hub.Check(request))
 }
 
 // Test flow:

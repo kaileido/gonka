@@ -88,3 +88,25 @@ func TestCacheAnswers502WhenTheNodeIsDownAndNeverServesStaleData(t *testing.T) {
 	require.Equal(t, rpccompat.CachePass, get(t, cache, "/status").Header().Get(rpccompat.CacheHeader))
 	require.True(t, strings.Contains(unavailable.Body.String(), "node RPC is unreachable"))
 }
+
+// Test flow:
+// 1. Hold heights 3 and 4 in a store that keeps the changeset of the last height only, behind a node that fails the test when called.
+// 2. block_results at height 3, whose changeset is pruned, is still a hit, because the cache needs the block and not its changeset.
+func TestCacheServesAHeightWhoseChangesetIsPruned(t *testing.T) {
+	heldStore := testframes.OpenStore(t, 100, 1)
+	for height := int64(3); height <= 4; height++ {
+		block, commit := testframes.Block(height, [][]abci.Event{{testframes.EscrowCreated(1, "100")}})
+		require.NoError(t, heldStore.WriteBlock(block, commit))
+	}
+	entry, err := heldStore.Read(3)
+	require.NoError(t, err)
+	require.Nil(t, entry.Commit)
+	node := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("the node was called") }))
+	t.Cleanup(node.Close)
+	upstream, err := url.Parse(node.URL)
+	require.NoError(t, err)
+
+	hit := get(t, rpccompat.NewCache(heldStore, upstream), "/block_results?height=3")
+	require.Equal(t, rpccompat.CacheHit, hit.Header().Get(rpccompat.CacheHeader))
+	require.Contains(t, hit.Body.String(), "devshard_escrow_created")
+}

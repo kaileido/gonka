@@ -105,3 +105,17 @@ func TestOnlyTheLastEventOfAHeightCarriesTheResumeID(t *testing.T) {
 	require.True(t, strings.HasPrefix(body, "event: stream\ndata: {\"height\":\"1\""))
 	require.Contains(t, body, "id: 1\nevent: stream\ndata: {\"height\":\"1\"")
 }
+
+// Test flow:
+// 1. Hold heights 1 to 4 and request from height -5: 400, because the history is not replayed from an invalid height.
+// 2. With MaxSubscribers subscriptions running, one more request gets 503 before any event is sent.
+func TestInvalidAndOverLimitRequestsAreRefused(t *testing.T) {
+	hub := holdHeights(t, 100, 4)
+
+	require.Equal(t, http.StatusBadRequest, serve(t, hub, sse.Path+"?from=-5", nil, "").Code)
+
+	testframes.HoldSubscribers(t, hub, 1)
+	refused := serve(t, hub, sse.Path+"?from=1&topics=heights", nil, "")
+	require.Equal(t, http.StatusServiceUnavailable, refused.Code)
+	require.NotContains(t, refused.Body.String(), "event: stream")
+}

@@ -23,7 +23,7 @@ type Service struct {
 
 var _ streamv1.StreamServer = (*Service)(nil)
 
-// Subscribe streams the events the request selects; a request below the held history is OutOfRange and names the oldest held height.
+// Subscribe streams the events the request selects; a request below the held history is OutOfRange and names the oldest held height, a negative from_height is InvalidArgument and a subscription over MaxSubscribers is ResourceExhausted.
 func (service *Service) Subscribe(request *streamv1.SubscribeRequest, server streamv1.Stream_SubscribeServer) error {
 	err := service.Broker.Subscribe(server.Context(), request, func(events []*streamv1.StreamEvent) error {
 		for _, event := range events {
@@ -37,8 +37,10 @@ func (service *Service) Subscribe(request *streamv1.SubscribeRequest, server str
 	switch {
 	case errors.As(err, &notHeld):
 		return status.Error(codes.OutOfRange, notHeld.Error())
-	case errors.Is(err, broker.ErrSlowSubscriber):
+	case errors.Is(err, broker.ErrSlowSubscriber), errors.Is(err, broker.ErrTooManySubscribers):
 		return status.Error(codes.ResourceExhausted, err.Error())
+	case errors.Is(err, broker.ErrNegativeFromHeight):
+		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return status.FromContextError(err).Err()
 	default:

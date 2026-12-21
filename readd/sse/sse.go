@@ -48,12 +48,20 @@ func (handler *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Requ
 		return
 	}
 	var notHeld *broker.NotHeldError
-	if err := handler.Broker.Check(subscribe); errors.As(err, &notHeld) {
+	err = handler.Broker.Check(subscribe)
+	switch {
+	case errors.As(err, &notHeld):
 		writer.Header().Set("Content-Type", "application/json")
 		writer.WriteHeader(http.StatusGone)
 		_ = json.NewEncoder(writer).Encode(GoneBody{OldestHeight: notHeld.Oldest})
 		return
-	} else if err != nil {
+	case errors.Is(err, broker.ErrNegativeFromHeight):
+		http.Error(writer, err.Error(), http.StatusBadRequest)
+		return
+	case errors.Is(err, broker.ErrTooManySubscribers):
+		http.Error(writer, err.Error(), http.StatusServiceUnavailable)
+		return
+	case err != nil:
 		http.Error(writer, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -95,8 +103,8 @@ func parseRequest(request *http.Request) (*streamv1.SubscribeRequest, error) {
 	subscribe := &streamv1.SubscribeRequest{}
 	if from := query.Get("from"); from != "" {
 		height, err := strconv.ParseInt(from, 10, 64)
-		if err != nil || height < 0 {
-			return nil, fmt.Errorf("from must be a non-negative height, got %q", from)
+		if err != nil {
+			return nil, fmt.Errorf("from must be a height, got %q", from)
 		}
 		subscribe.FromHeight = height
 	}

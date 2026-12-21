@@ -197,22 +197,42 @@ func (store *Store) get(key []byte, message interface{ Unmarshal([]byte) error }
 	return true, nil
 }
 
-// Read returns the block with its changeset held for height, or the gap that covers it; ErrNotHeld when neither exists.
-func (store *Store) Read(height int64) (Entry, error) {
+// ReadBlock returns the block held for height without its changeset; ErrNotHeld when no block exists.
+func (store *Store) ReadBlock(height int64) (*streamv1.BlockFrame, error) {
+	block, found, err := store.readBlock(height)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrNotHeld
+	}
+	return block, nil
+}
+
+func (store *Store) readBlock(height int64) (*streamv1.BlockFrame, bool, error) {
 	header := &streamv1.BlockFrame{}
 	found, err := store.get(heightKey(headerPrefix, height), header)
+	if err != nil || !found {
+		return nil, false, err
+	}
+	body := &streamv1.BlockFrame{}
+	if found, err = store.get(heightKey(bodyPrefix, height), body); err != nil || !found {
+		return nil, false, fmt.Errorf("height %d has a header and no finalize record: %w", height, errors.Join(err, ErrNotHeld))
+	}
+	header.FinalizeResponse = body.FinalizeResponse
+	header.Txs = body.Txs
+	return header, true, nil
+}
+
+// Read returns the block with its changeset held for height, or the gap that covers it; ErrNotHeld when neither exists.
+func (store *Store) Read(height int64) (Entry, error) {
+	header, found, err := store.readBlock(height)
 	if err != nil {
 		return Entry{}, err
 	}
 	if !found {
 		return store.readGap(height)
 	}
-	body := &streamv1.BlockFrame{}
-	if found, err = store.get(heightKey(bodyPrefix, height), body); err != nil || !found {
-		return Entry{}, fmt.Errorf("height %d has a header and no finalize record: %w", height, errors.Join(err, ErrNotHeld))
-	}
-	header.FinalizeResponse = body.FinalizeResponse
-	header.Txs = body.Txs
 	commit := &streamv1.CommitFrame{}
 	if found, err = store.get(heightKey(changesetPrefix, height), commit); err != nil {
 		return Entry{}, err

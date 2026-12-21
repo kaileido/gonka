@@ -48,9 +48,9 @@ func NewFilter(request *streamv1.SubscribeRequest) Filter {
 	return filter
 }
 
-// NeedsChangeset reports whether the filter reads the store writes of a block.
+// NeedsChangeset reports whether the filter reads the store writes of a block; HEIGHTS does, for the written units.
 func (filter Filter) NeedsChangeset() bool {
-	return filter.topics[streamv1.Topic_UNITS] || filter.topics[streamv1.Topic_EPOCH] || filter.topics[streamv1.Topic_PARAMS]
+	return filter.topics[streamv1.Topic_UNITS] || filter.topics[streamv1.Topic_EPOCH] || filter.topics[streamv1.Topic_PARAMS] || filter.topics[streamv1.Topic_HEIGHTS]
 }
 
 // DecodeFinalize unmarshals the ResponseFinalizeBlock a block frame carries.

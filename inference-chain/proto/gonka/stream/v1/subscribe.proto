@@ -54,7 +54,7 @@ message StreamEvent {
   }
 }
 
-// HeightBody is sent once per block on the HEIGHTS topic.
+// HeightBody is sent once per block on the HEIGHTS topic; written_units come from the changeset, so a block whose changeset is pruned is not held.
 message HeightBody {
   int64 num_txs = 1;
   repeated StoreUnit written_units = 2;

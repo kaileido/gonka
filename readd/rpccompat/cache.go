@@ -13,6 +13,8 @@ import (
 	rpcserver "github.com/cometbft/cometbft/rpc/jsonrpc/server"
 	rpctypes "github.com/cometbft/cometbft/rpc/jsonrpc/types"
 
+	"github.com/productscience/inference/stream/streamv1"
+
 	"readd/derive"
 	"readd/store"
 )
@@ -73,10 +75,10 @@ func (cache *Cache) ServeHTTP(writer http.ResponseWriter, request *http.Request)
 		height, err := strconv.ParseInt(request.URL.Query().Get(heightParameter), 10, 64)
 		if err == nil && height > 0 {
 			status = CacheMiss
-			if entry, err := cache.store.Read(height); err == nil && entry.Block != nil {
+			if block, err := cache.store.ReadBlock(height); err == nil {
 				writer.Header().Set(CacheHeader, CacheHit)
 				writer.Header().Set(HeightHeader, strconv.FormatInt(height, 10))
-				cache.hits.ServeHTTP(writer, request)
+				cache.hits.ServeHTTP(writer, request.WithContext(context.WithValue(request.Context(), blockKey{}, block)))
 				return
 			}
 		}
@@ -86,14 +88,17 @@ func (cache *Cache) ServeHTTP(writer http.ResponseWriter, request *http.Request)
 
 type statusKey struct{}
 
+// blockKey carries the block the cache read once for the request into blockResults.
+type blockKey struct{}
+
 var errBlockNotHeld = errors.New("height is not held")
 
-func (cache *Cache) blockResults(_ *rpctypes.Context, height int64) (*ctypes.ResultBlockResults, error) {
-	entry, err := cache.store.Read(height)
-	if err != nil || entry.Block == nil {
+func (cache *Cache) blockResults(rpcContext *rpctypes.Context, height int64) (*ctypes.ResultBlockResults, error) {
+	block, found := rpcContext.Context().Value(blockKey{}).(*streamv1.BlockFrame)
+	if !found {
 		return nil, errBlockNotHeld
 	}
-	response, err := derive.DecodeFinalize(entry.Block)
+	response, err := derive.DecodeFinalize(block)
 	if err != nil {
 		return nil, err
 	}

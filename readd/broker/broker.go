@@ -16,6 +16,15 @@ import (
 // SubscriberBufferEntries bounds the live entries queued for one subscriber; one that falls further behind is closed.
 const SubscriberBufferEntries = 256
 
+// MaxSubscribers bounds the subscriptions served at once; it is the client limit of the /websocket shim, so both streams of readd carry the same bound.
+const MaxSubscribers = 100
+
+// ErrTooManySubscribers is returned when MaxSubscribers subscriptions are already served.
+var ErrTooManySubscribers = errors.New("the subscriber limit is reached; retry later")
+
+// ErrNegativeFromHeight is returned for a request whose from_height is below zero.
+var ErrNegativeFromHeight = errors.New("from_height must not be negative")
+
 // ErrSlowSubscriber is returned to a subscriber that did not keep up with the live entries.
 var ErrSlowSubscriber = errors.New("subscriber fell behind the live entries; resubscribe from the last height received")
 
@@ -34,6 +43,7 @@ type Broker struct {
 	store       *store.Store
 	mutex       sync.Mutex
 	subscribers map[chan store.Entry]struct{}
+	active      int
 }
 
 // New returns a broker that replays history from historyStore.
@@ -53,6 +63,22 @@ func (broker *Broker) Publish(entry store.Entry) {
 			close(subscriber)
 		}
 	}
+}
+
+func (broker *Broker) acquire() error {
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	if broker.active >= MaxSubscribers {
+		return ErrTooManySubscribers
+	}
+	broker.active++
+	return nil
+}
+
+func (broker *Broker) release() {
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	broker.active--
 }
 
 func (broker *Broker) register() (chan store.Entry, int64, error) {
@@ -78,6 +104,13 @@ const LiveCatchUpHeights = 32
 
 // Subscribe calls send with the events one stored entry produced, from request.FromHeight on and then live, until ctx ends, send fails or the subscriber falls behind.
 func (broker *Broker) Subscribe(ctx context.Context, request *streamv1.SubscribeRequest, send func([]*streamv1.StreamEvent) error) error {
+	if err := validate(request); err != nil {
+		return err
+	}
+	if err := broker.acquire(); err != nil {
+		return err
+	}
+	defer broker.release()
 	filter := derive.NewFilter(request)
 	cursor, err := broker.store.Cursor()
 	if err != nil {
@@ -154,13 +187,29 @@ func (broker *Broker) replay(ctx context.Context, first, last int64, filter deri
 	return covered, nil
 }
 
-// Check reports whether the history a request starts from is still held, with a NotHeldError that names the oldest held height when it is not.
+// Check reports whether Subscribe would accept the request now: the request is valid, a subscriber slot is free and the history it starts from is still held, with a NotHeldError that names the oldest held height when it is not.
 func (broker *Broker) Check(request *streamv1.SubscribeRequest) error {
+	if err := validate(request); err != nil {
+		return err
+	}
+	broker.mutex.Lock()
+	full := broker.active >= MaxSubscribers
+	broker.mutex.Unlock()
+	if full {
+		return ErrTooManySubscribers
+	}
 	cursor, err := broker.store.Cursor()
 	if err != nil {
 		return err
 	}
 	return broker.checkHeld(startHeight(request, cursor), cursor, derive.NewFilter(request))
+}
+
+func validate(request *streamv1.SubscribeRequest) error {
+	if request.FromHeight < 0 {
+		return ErrNegativeFromHeight
+	}
+	return nil
 }
 
 func startHeight(request *streamv1.SubscribeRequest, cursor int64) int64 {
