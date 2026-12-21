@@ -30,6 +30,10 @@ func (k msgServer) RequestBridgeMint(goCtx context.Context, msg *types.MsgReques
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RequestBridgeMint(goCtx, msg)
+}
+
+func (k Keeper) RequestBridgeMint(goCtx context.Context, msg *types.MsgRequestBridgeMint) (*types.MsgRequestBridgeMintResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// 1. Get the user address

@@ -31,6 +31,10 @@ func (k msgServer) RequestBridgeWithdrawal(goCtx context.Context, msg *types.Msg
 	if err := k.CheckPermission(goCtx, msg, ContractPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RequestBridgeWithdrawal(goCtx, msg)
+}
+
+func (k Keeper) RequestBridgeWithdrawal(goCtx context.Context, msg *types.MsgRequestBridgeWithdrawal) (*types.MsgRequestBridgeWithdrawalResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// 1. Get the actual transaction signer (currently just the Creator of the message and is only one signer)
@@ -138,8 +142,8 @@ func (k msgServer) getWasmKeeper() wasmkeeper.Keeper {
 }
 
 // Helper function to get wrapped token metadata using the keeper's existing method
-func (k msgServer) getWrappedTokenMetadata(ctx sdk.Context, contractAddress string) (*types.BridgeWrappedTokenContract, bool) {
-	contract, found := k.Keeper.GetWrappedTokenContractByWrappedAddress(ctx, contractAddress)
+func (k Keeper) getWrappedTokenMetadata(ctx sdk.Context, contractAddress string) (*types.BridgeWrappedTokenContract, bool) {
+	contract, found := k.GetWrappedTokenContractByWrappedAddress(ctx, contractAddress)
 	if !found {
 		return nil, false
 	}
@@ -147,7 +151,7 @@ func (k msgServer) getWrappedTokenMetadata(ctx sdk.Context, contractAddress stri
 }
 
 // Generate a unique request ID based on the transaction context
-func (k msgServer) generateRequestID(ctx sdk.Context) string {
+func (k Keeper) generateRequestID(ctx sdk.Context) string {
 	// Use block height and transaction hash as a simple request ID
 	// In a real implementation, you might want to use the transaction hash
 	return fmt.Sprintf("req_%d_%x", ctx.BlockHeight(), ctx.TxBytes())
@@ -156,7 +160,7 @@ func (k msgServer) generateRequestID(ctx sdk.Context) string {
 // prepareBridgeWithdrawalSignatureData prepares the data portion for BLS signature according to Ethereum bridge format
 // This function only prepares the data that comes AFTER epochId, gonkaChainId, and requestId
 // Final message format: [epochId, gonkaChainId, requestId, ethereumChainId, WITHDRAW_OPERATION, recipient, bridgeContract, tokenContract, amount]
-func (k msgServer) prepareBridgeWithdrawalSignatureData(chainId, recipient, bridgeContract, tokenContract, amount string) ([][]byte, error) {
+func (k Keeper) prepareBridgeWithdrawalSignatureData(chainId, recipient, bridgeContract, tokenContract, amount string) ([][]byte, error) {
 	// Use helper functions for consistent encoding
 	ethereumChainIdBytes, err := chainIdToBytes32(chainId)
 	if err != nil {

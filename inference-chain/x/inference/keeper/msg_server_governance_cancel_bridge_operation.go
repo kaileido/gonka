@@ -11,7 +11,10 @@ func (k msgServer) GovernanceCancelBridgeOperation(goCtx context.Context, msg *t
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.GovernanceCancelBridgeOperation(goCtx, msg)
+}
 
+func (k Keeper) GovernanceCancelBridgeOperation(goCtx context.Context, msg *types.MsgGovernanceCancelBridgeOperation) (*types.MsgGovernanceCancelBridgeOperationResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	if err := k.cancelBridgeOperation(ctx, msg.RequestId, msg.Authority, bridgeCancelOptions{
 		isGovernance:            true,

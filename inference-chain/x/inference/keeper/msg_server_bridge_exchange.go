@@ -27,6 +27,10 @@ func (k msgServer) BridgeExchange(goCtx context.Context, msg *types.MsgBridgeExc
 	if err := k.CheckPermission(goCtx, msg, ActiveParticipantPermission, PreviousActiveParticipantPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.BridgeExchange(goCtx, msg)
+}
+
+func (k Keeper) BridgeExchange(goCtx context.Context, msg *types.MsgBridgeExchange) (*types.MsgBridgeExchangeResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	k.LogInfo("Bridge exchange: Processing transaction request", types.Messages,

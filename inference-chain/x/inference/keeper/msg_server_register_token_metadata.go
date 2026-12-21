@@ -11,6 +11,10 @@ func (k msgServer) RegisterTokenMetadata(goCtx context.Context, msg *types.MsgRe
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RegisterTokenMetadata(goCtx, msg)
+}
+
+func (k Keeper) RegisterTokenMetadata(goCtx context.Context, msg *types.MsgRegisterTokenMetadata) (*types.MsgRegisterTokenMetadataResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Create TokenMetadata struct from the message

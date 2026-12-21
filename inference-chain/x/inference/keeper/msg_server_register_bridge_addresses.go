@@ -13,6 +13,10 @@ func (k msgServer) RegisterBridgeAddresses(goCtx context.Context, msg *types.Msg
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RegisterBridgeAddresses(goCtx, msg)
+}
+
+func (k Keeper) RegisterBridgeAddresses(goCtx context.Context, msg *types.MsgRegisterBridgeAddresses) (*types.MsgRegisterBridgeAddressesResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Use the chain name directly as chainId (e.g., "ethereum", "polygon")

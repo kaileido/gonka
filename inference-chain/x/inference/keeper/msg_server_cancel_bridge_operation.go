@@ -23,7 +23,10 @@ func (k msgServer) CancelBridgeOperation(goCtx context.Context, msg *types.MsgCa
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.CancelBridgeOperation(goCtx, msg)
+}
 
+func (k Keeper) CancelBridgeOperation(goCtx context.Context, msg *types.MsgCancelBridgeOperation) (*types.MsgCancelBridgeOperationResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 	if err := k.cancelBridgeOperation(ctx, msg.RequestId, msg.Creator, bridgeCancelOptions{}); err != nil {
 		return nil, err
@@ -32,7 +35,7 @@ func (k msgServer) CancelBridgeOperation(goCtx context.Context, msg *types.MsgCa
 	return &types.MsgCancelBridgeOperationResponse{}, nil
 }
 
-func (k msgServer) cancelBridgeOperation(
+func (k Keeper) cancelBridgeOperation(
 	ctx sdk.Context,
 	requestID string,
 	executor string,
@@ -60,7 +63,7 @@ func (k msgServer) cancelBridgeOperation(
 	return fmt.Errorf("pending bridge operation not found for request_id: %s", requestID)
 }
 
-func (k msgServer) cancelPendingBridgeMint(
+func (k Keeper) cancelPendingBridgeMint(
 	ctx sdk.Context,
 	blsRequestID []byte,
 	requestID string,
@@ -96,7 +99,7 @@ func (k msgServer) cancelPendingBridgeMint(
 	return nil
 }
 
-func (k msgServer) cancelPendingBridgeWithdrawal(
+func (k Keeper) cancelPendingBridgeWithdrawal(
 	ctx sdk.Context,
 	blsRequestID []byte,
 	requestID string,
@@ -163,7 +166,7 @@ func (k msgServer) cancelPendingBridgeWithdrawal(
 	return nil
 }
 
-func (k msgServer) resolveActiveWrappedContract(
+func (k Keeper) resolveActiveWrappedContract(
 	ctx sdk.Context,
 	wrappedContract string,
 ) (types.BridgeTokenReference, string, error) {
@@ -183,7 +186,7 @@ func (k msgServer) resolveActiveWrappedContract(
 	return reference, resolvedWrappedContract, nil
 }
 
-func (k msgServer) emitBridgeOperationCancelledEvent(
+func (k Keeper) emitBridgeOperationCancelledEvent(
 	ctx sdk.Context,
 	requestID string,
 	executor string,

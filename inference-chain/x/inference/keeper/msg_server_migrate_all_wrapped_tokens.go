@@ -13,6 +13,10 @@ func (k msgServer) MigrateAllWrappedTokens(goCtx context.Context, req *types.Msg
 	if err := k.CheckPermission(goCtx, req, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.MigrateAllWrappedTokens(goCtx, req)
+}
+
+func (k Keeper) MigrateAllWrappedTokens(goCtx context.Context, req *types.MsgMigrateAllWrappedTokens) (*types.MsgMigrateAllWrappedTokensResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	migrateMsg := json.RawMessage(req.MigrateMsgJson)

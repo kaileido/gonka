@@ -14,6 +14,10 @@ func (k msgServer) RegisterIbcTokenMetadata(goCtx context.Context, msg *types.Ms
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RegisterIbcTokenMetadata(goCtx, msg)
+}
+
+func (k Keeper) RegisterIbcTokenMetadata(goCtx context.Context, msg *types.MsgRegisterIbcTokenMetadata) (*types.MsgRegisterIbcTokenMetadataResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Validate that this is strictly an IBC denom to protect native chain denoms (e.g. ugnk)

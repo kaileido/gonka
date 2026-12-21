@@ -14,6 +14,10 @@ func (k msgServer) RegisterBridgeKeyLink(goCtx context.Context, msg *types.MsgRe
 	if err := k.CheckPermission(goCtx, msg, AccountPermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RegisterBridgeKeyLink(goCtx, msg)
+}
+
+func (k Keeper) RegisterBridgeKeyLink(goCtx context.Context, msg *types.MsgRegisterBridgeKeyLink) (*types.MsgRegisterBridgeKeyLinkResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	chainID := ctx.ChainID()

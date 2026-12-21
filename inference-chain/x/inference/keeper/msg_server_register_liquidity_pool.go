@@ -21,7 +21,10 @@ func (k msgServer) RegisterLiquidityPool(goCtx context.Context, msg *types.MsgRe
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.RegisterLiquidityPool(goCtx, msg)
+}
 
+func (k Keeper) RegisterLiquidityPool(goCtx context.Context, msg *types.MsgRegisterLiquidityPool) (*types.MsgRegisterLiquidityPoolResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Validate message and propagate errors with context

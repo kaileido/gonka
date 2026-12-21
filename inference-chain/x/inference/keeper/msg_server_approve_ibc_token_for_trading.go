@@ -12,6 +12,10 @@ func (k msgServer) ApproveIbcTokenForTrading(goCtx context.Context, msg *types.M
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.ApproveIbcTokenForTrading(goCtx, msg)
+}
+
+func (k Keeper) ApproveIbcTokenForTrading(goCtx context.Context, msg *types.MsgApproveIbcTokenForTrading) (*types.MsgApproveIbcTokenForTradingResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Check if token is already approved for trading

@@ -11,6 +11,10 @@ func (k msgServer) ApproveBridgeTokenForTrading(goCtx context.Context, msg *type
 	if err := k.CheckPermission(goCtx, msg, GovernancePermission); err != nil {
 		return nil, err
 	}
+	return k.Keeper.ApproveBridgeTokenForTrading(goCtx, msg)
+}
+
+func (k Keeper) ApproveBridgeTokenForTrading(goCtx context.Context, msg *types.MsgApproveBridgeTokenForTrading) (*types.MsgApproveBridgeTokenForTradingResponse, error) {
 	ctx := sdk.UnwrapSDKContext(goCtx)
 
 	// Check if token is already approved for trading
