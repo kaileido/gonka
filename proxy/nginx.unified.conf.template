@@ -20,6 +20,7 @@ http {
     ${LIMIT_CONN_ZONE_CHAIN_RPC}
     ${LIMIT_CONN_ZONE_CHAIN_API}
     ${LIMIT_CONN_ZONE_CHAIN_GRPC}
+    ${LIMIT_CONN_ZONE_EDGE_API_EVENTS}
 
     # Whitelist Mapping
     include /etc/nginx/conf.d/whitelist_ips.conf;

@@ -721,6 +721,7 @@ EXEMPT_CONN_LIMIT=${EXEMPT_CONN_LIMIT:-300}
 CHAIN_RPC_CONN_LIMIT=${CHAIN_RPC_CONN_LIMIT:-20}
 CHAIN_API_CONN_LIMIT=${CHAIN_API_CONN_LIMIT:-20}
 CHAIN_GRPC_CONN_LIMIT=${CHAIN_GRPC_CONN_LIMIT:-20}
+EDGE_API_EVENTS_CONN_LIMIT=${EDGE_API_EVENTS_CONN_LIMIT:-4}
 
 # Define Zones (Always available to prevent template errors)
 export LIMIT_CONN_ZONE_GLOBAL="limit_conn_zone \$\$whitelist_limit_key zone=conn_global:10m;"
@@ -730,6 +731,7 @@ export LIMIT_CONN_ZONE_EXEMPT="limit_conn_zone \$\$whitelist_limit_key zone=conn
 export LIMIT_CONN_ZONE_CHAIN_RPC="limit_conn_zone \$\$whitelist_limit_key zone=conn_rpc:10m;"
 export LIMIT_CONN_ZONE_CHAIN_API="limit_conn_zone \$\$whitelist_limit_key zone=conn_chain_api:10m;"
 export LIMIT_CONN_ZONE_CHAIN_GRPC="limit_conn_zone \$\$whitelist_limit_key zone=conn_grpc:10m;"
+export LIMIT_CONN_ZONE_EDGE_API_EVENTS="limit_conn_zone \$\$whitelist_limit_key zone=conn_edge_api_events:10m;"
 
 # Define Rules (Conditional)
 if [ "$ENABLE_CONN_LIMITS" = "true" ]; then
@@ -739,6 +741,7 @@ if [ "$ENABLE_CONN_LIMITS" = "true" ]; then
     export LIMIT_CONN_RULE_CHAIN_RPC="limit_conn conn_rpc ${CHAIN_RPC_CONN_LIMIT};"
     export LIMIT_CONN_RULE_CHAIN_API="limit_conn conn_chain_api ${CHAIN_API_CONN_LIMIT};"
     export LIMIT_CONN_RULE_CHAIN_GRPC="limit_conn conn_grpc ${CHAIN_GRPC_CONN_LIMIT};"
+    export LIMIT_CONN_RULE_EDGE_API_EVENTS="limit_conn conn_edge_api_events ${EDGE_API_EVENTS_CONN_LIMIT};"
     echo "Concurrency Limits: Enabled"
 else
     # Disabled - Empty strings result in no directive in Nginx
@@ -748,6 +751,7 @@ else
     export LIMIT_CONN_RULE_CHAIN_RPC=""
     export LIMIT_CONN_RULE_CHAIN_API=""
     export LIMIT_CONN_RULE_CHAIN_GRPC=""
+    export LIMIT_CONN_RULE_EDGE_API_EVENTS=""
     echo "Concurrency Limits: Disabled"
 fi
 
@@ -1245,6 +1249,7 @@ append_edge_api_events_location() {
             set \$limit_zone_name \"GNKAPI\";
             ${LIMIT_REQ_RULE_GONKA_API}
             ${LIMIT_CONN_RULE_GONKA_API}
+            ${LIMIT_CONN_RULE_EDGE_API_EVENTS}
             proxy_pass http://edge_api_backend;
             proxy_http_version 1.1;
             proxy_set_header Connection \"\";
@@ -1429,7 +1434,7 @@ ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_REQ_ZONE_CHAIN_RPC,\$LIMIT_REQ_ZONE_CHAI
 
 # Group 5b: Concurrency Zones and Rules
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_GLOBAL,\$LIMIT_CONN_ZONE_GONKA_API,\$LIMIT_CONN_ZONE_EXEMPT"
-ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_CHAIN_RPC,\$LIMIT_CONN_ZONE_CHAIN_API,\$LIMIT_CONN_ZONE_CHAIN_GRPC"
+ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_CHAIN_RPC,\$LIMIT_CONN_ZONE_CHAIN_API,\$LIMIT_CONN_ZONE_CHAIN_GRPC,\$LIMIT_CONN_ZONE_EDGE_API_EVENTS"
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_RULE_GLOBAL,\$LIMIT_CONN_RULE_GONKA_API,\$LIMIT_CONN_RULE_CHAIN_RPC"
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_RULE_CHAIN_API,\$LIMIT_CONN_RULE_CHAIN_GRPC"
 

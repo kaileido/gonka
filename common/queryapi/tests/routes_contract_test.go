@@ -243,6 +243,7 @@ func TestProxyEntrypointEventsLocationIsUnbufferedAndLongLived(t *testing.T) {
 		"proxy_http_version 1.1;",
 		"proxy_buffering off;",
 		"gzip off;",
+		"${LIMIT_CONN_RULE_EDGE_API_EVENTS}",
 		"proxy_read_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;",
 	} {
 		assert.Contains(t, block, directive)
