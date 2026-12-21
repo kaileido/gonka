@@ -8,7 +8,7 @@ import (
 	"cosmossdk.io/collections"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/x/group"
-	"github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/bridge"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -39,7 +39,7 @@ func TestBridgeRecheck_BackfillAndBoundedPasses(t *testing.T) {
 	mocks.AccountKeeper.EXPECT().HasAccount(gomock.Any(), gomock.Any()).Return(true).AnyTimes()
 	mocks.BankViewKeeper.EXPECT().SpendableCoin(gomock.Any(), escrow, types.BaseCoin).Return(sdk.NewInt64Coin(types.BaseCoin, 1_000_000_000)).AnyTimes()
 
-	const n = 2*keeper.BridgeRecheckPerBlock + 20
+	const n = 2*bridge.BridgeRecheckPerBlock + 20
 	recipient := sdk.AccAddress([]byte("bridge_recipient____")).String()
 	mocks.BankKeeper.EXPECT().SendCoinsFromModuleToAccount(gomock.Any(), types.BridgeEscrowAccName,
 		sdk.MustAccAddressFromBech32(recipient), sdk.NewCoins(sdk.NewInt64Coin(types.BaseCoin, 1)), "bridge_release").Return(nil).Times(n)
@@ -84,10 +84,10 @@ func TestBridgeRecheck_BackfillAndBoundedPasses(t *testing.T) {
 	}
 
 	k.RecheckPendingBridgeTransactions(ctx)
-	require.Equal(t, keeper.BridgeRecheckPerBlock, completed())
+	require.Equal(t, bridge.BridgeRecheckPerBlock, completed())
 	require.True(t, marked())
 	k.RecheckPendingBridgeTransactions(ctx)
-	require.Equal(t, 2*keeper.BridgeRecheckPerBlock, completed())
+	require.Equal(t, 2*bridge.BridgeRecheckPerBlock, completed())
 	require.True(t, marked())
 	k.RecheckPendingBridgeTransactions(ctx)
 	require.Equal(t, n, completed())
@@ -124,7 +124,7 @@ func TestBridgeRecheck_MarkDuringPassKeepsCursorAndRestarts(t *testing.T) {
 	mocks.BankViewKeeper.EXPECT().SpendableCoin(gomock.Any(), escrow, types.BaseCoin).Return(sdk.NewInt64Coin(types.BaseCoin, 1_000_000_000)).AnyTimes()
 	recipient := sdk.AccAddress([]byte("bridge_recipient____")).String()
 
-	const n = 2*keeper.BridgeRecheckPerBlock + 20
+	const n = 2*bridge.BridgeRecheckPerBlock + 20
 	mocks.BankKeeper.EXPECT().SendCoinsFromModuleToAccount(gomock.Any(), types.BridgeEscrowAccName,
 		sdk.MustAccAddressFromBech32(recipient), sdk.NewCoins(sdk.NewInt64Coin(types.BaseCoin, 1)), "bridge_release").Return(nil).Times(n)
 	put := func(block string, i int, voters []string) {
@@ -168,12 +168,12 @@ func TestBridgeRecheck_MarkDuringPassKeepsCursorAndRestarts(t *testing.T) {
 	// c leaves mid-pass: required 31. The pass goes on from its cursor.
 	remove(c)
 	k.RecheckPendingBridgeTransactions(ctx)
-	require.Equal(t, keeper.BridgeRecheckPerBlock, completed())
+	require.Equal(t, bridge.BridgeRecheckPerBlock, completed())
 
 	// A mark every block does not pull the cursor back to the first records.
 	k.MarkBridgeEpochForRecheck(ctx, epochIndex)
 	k.RecheckPendingBridgeTransactions(ctx)
-	require.Equal(t, keeper.BridgeRecheckPerBlock+20, completed())
+	require.Equal(t, bridge.BridgeRecheckPerBlock+20, completed())
 
 	// The restart pass completes the first 50, judged under the new required power.
 	k.RecheckPendingBridgeTransactions(ctx)
@@ -216,7 +216,7 @@ func TestBridgeRecheck_RemovalEveryBlockReachesRecordsPastStuckOnes(t *testing.T
 			Status: types.BridgeTransactionStatus_BRIDGE_PENDING, Validators: voters,
 		})
 	}
-	for i := 0; i < 2*keeper.BridgeRecheckPerBlock; i++ {
+	for i := 0; i < 2*bridge.BridgeRecheckPerBlock; i++ {
 		put("100", i, nil)
 	}
 	put("200", 0, []string{a})

@@ -1,4 +1,4 @@
-package keeper
+package bridge
 
 import (
 	"encoding/hex"
@@ -9,7 +9,7 @@ import (
 
 // Test exactly what the user requested: exact signed field ordering including bridge contract address.
 func TestPrepareBridgeMintSignatureData_Ordering(t *testing.T) {
-	k := msgServer{} // we only need the receiver for the helper
+	k := Keeper{} // we only need the receiver for the helper
 
 	chainId := "1" // ethereum numeric string
 	recipient := "0x1111111111111111111111111111111111111111"
@@ -40,7 +40,7 @@ func TestPrepareBridgeMintSignatureData_Ordering(t *testing.T) {
 }
 
 func TestPrepareBridgeWithdrawalSignatureData_Ordering(t *testing.T) {
-	k := msgServer{}
+	k := Keeper{}
 
 	chainId := "1"
 	recipient := "0x1111111111111111111111111111111111111111"

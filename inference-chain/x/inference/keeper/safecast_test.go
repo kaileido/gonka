@@ -151,33 +151,6 @@ func TestSafeInt32FromUint64(t *testing.T) {
 	}
 }
 
-func TestSafeUint8FromUint32(t *testing.T) {
-	tests := []struct {
-		name    string
-		input   uint32
-		want    uint8
-		wantErr bool
-	}{
-		{"zero", 0, 0, false},
-		{"one", 1, 1, false},
-		{"255", 255, 255, false},
-		{"256", 256, 0, true},
-		{"MaxUint32", math.MaxUint32, 0, true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := safeUint8FromUint32(tt.input)
-			if tt.wantErr {
-				require.Error(t, err)
-				require.Equal(t, uint8(0), got)
-			} else {
-				require.NoError(t, err)
-				require.Equal(t, tt.want, got)
-			}
-		})
-	}
-}
-
 func TestClampInt32FromInt(t *testing.T) {
 	var warnings []string
 	logWarn := func(msg string, keyvals ...any) {

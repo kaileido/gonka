@@ -1,4 +1,4 @@
-package keeper
+package bridge
 
 import (
 	"encoding/json"

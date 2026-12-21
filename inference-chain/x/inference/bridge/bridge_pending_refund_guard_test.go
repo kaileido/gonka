@@ -1,10 +1,11 @@
-package keeper
+package bridge
 
 import (
 	"bytes"
 	"encoding/hex"
 	"testing"
 
+	"cosmossdk.io/collections"
 	"cosmossdk.io/log/v2"
 	cmtproto "github.com/cometbft/cometbft/proto/tendermint/types"
 	dbm "github.com/cosmos/cosmos-db"
@@ -14,8 +15,6 @@ import (
 	"github.com/cosmos/cosmos-sdk/store/v2"
 	storetypes "github.com/cosmos/cosmos-sdk/store/v2/types"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	authtypes "github.com/cosmos/cosmos-sdk/x/auth/types"
-	govtypes "github.com/cosmos/cosmos-sdk/x/gov/types"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/require"
 )
@@ -94,42 +93,39 @@ func setupKeeperForPendingRefundGuardTests(t *testing.T) (Keeper, sdk.Context) {
 	t.Helper()
 
 	storeKey := storetypes.NewKVStoreKey(types.StoreKey)
-	transientStoreKey := storetypes.NewTransientStoreKey(types.TransientStoreKey)
 
 	db := dbm.NewMemDB()
 	stateStore := store.NewCommitMultiStore(db, log.NewNopLogger())
 	stateStore.MountStoreWithDB(storeKey, storetypes.StoreTypeIAVL, db)
-	stateStore.MountStoreWithDB(transientStoreKey, storetypes.StoreTypeTransient, db)
 	require.NoError(t, stateStore.LoadLatestVersion())
 
-	registry := codectypes.NewInterfaceRegistry()
-	cdc := codec.NewProtoCodec(registry)
-	authority := authtypes.NewModuleAddress(govtypes.ModuleName)
-	authorityBech32, err := sdk.Bech32ifyAddressBytes(sdk.GetConfig().GetBech32AccountAddrPrefix(), authority)
-	require.NoError(t, err)
-
-	k := NewKeeper(
-		cdc,
-		runtime.NewKVStoreService(storeKey),
-		runtime.NewTransientStoreService(transientStoreKey),
-		log.NewNopLogger(),
-		authorityBech32,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-	)
+	cdc := codec.NewProtoCodec(codectypes.NewInterfaceRegistry())
+	sb := collections.NewSchemaBuilder(runtime.NewKVStoreService(storeKey))
+	k := Keeper{
+		BridgeMintRefundsMap: collections.NewMap(
+			sb,
+			types.BridgeMintRefundsPrefix,
+			"bridge_mint_refunds",
+			collections.StringKey,
+			codec.CollValue[types.MsgRequestBridgeMint](cdc),
+		),
+		BridgeWithdrawalRefundsMap: collections.NewMap(
+			sb,
+			types.BridgeWithdrawalRefundsPrefix,
+			"bridge_withdrawal_refunds",
+			collections.StringKey,
+			codec.CollValue[types.MsgRequestBridgeWithdrawal](cdc),
+		),
+		BridgeWithdrawalTokenRefsMap: collections.NewMap(
+			sb,
+			types.BridgeWithdrawalTokenRefsPrefix,
+			"bridge_withdrawal_token_refs",
+			collections.StringKey,
+			codec.CollValue[types.BridgeTokenReference](cdc),
+		),
+	}
 
 	ctx := sdk.NewContext(stateStore, cmtproto.Header{}, false, log.NewNopLogger())
-	require.NoError(t, k.SetParams(ctx, types.DefaultParams()))
 
 	return k, ctx
 }
