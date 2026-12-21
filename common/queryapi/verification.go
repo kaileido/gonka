@@ -101,7 +101,7 @@ func (h *Handlers) PostVerifyBlock(ctx echo.Context) error {
 		if err != nil {
 			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 		}
-		// NewValidatorSet panics on a duplicate key and on a voting power that is not positive.
+		// Checked here so the 400 names the validator index; utils.VerifyCommit refuses the same sets without one.
 		if validator.VotingPower <= 0 {
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("validator %d: voting power must be positive, got %d", i, validator.VotingPower))
 		}
