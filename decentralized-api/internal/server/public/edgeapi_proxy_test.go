@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"common/queryapi"
+	"common/queryapi/v2api"
 
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
@@ -225,6 +226,26 @@ func TestEdgeAPIProxyAnswersBadGatewayWhenEdgeAPIIsDown(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, recorder.Code)
 	require.JSONEq(t, `{"error":"`+edgeAPIUnavailableMessage+`"}`, recorder.Body.String())
 	require.Equal(t, "true", recorder.Header().Get("Deprecation"))
+}
+
+// Test flow:
+//  1. Point api.edge_api_url at a server that is already closed.
+//  2. Request a proxied /v2 route and a proxied /v1 route.
+//  3. Expect the /v2 route to answer 502 problem+json with type about:blank and code upstream_unavailable, and the /v1 route to keep its plain JSON error.
+func TestEdgeAPIProxyAnswersV2GatewayErrorsAsProblemJSON(t *testing.T) {
+	edgeAPI := httptest.NewServer(http.NotFoundHandler())
+	edgeAPI.Close()
+	t.Setenv("DAPI_API__EDGE_API_URL", edgeAPI.URL)
+	server := NewServer(nil, newTestConfigManager(t), nil, nil, nil, nil)
+
+	v2 := serveRecorded(server, httptest.NewRequest(http.MethodGet, "/v2/status", nil))
+	v1 := serveRecorded(server, httptest.NewRequest(http.MethodGet, "/v1/status", nil))
+
+	require.Equal(t, http.StatusBadGateway, v2.Code)
+	require.Equal(t, v2api.MIMEProblem, v2.Header().Get(echo.HeaderContentType))
+	require.JSONEq(t, `{"type":"about:blank","title":"Bad Gateway","status":502,"code":"upstream_unavailable","detail":"`+edgeAPIUnavailableMessage+`"}`, v2.Body.String())
+	require.Equal(t, echo.MIMEApplicationJSON, v1.Header().Get(echo.HeaderContentType))
+	require.JSONEq(t, `{"error":"`+edgeAPIUnavailableMessage+`"}`, v1.Body.String())
 }
 
 // Test flow:

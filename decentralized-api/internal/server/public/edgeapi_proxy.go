@@ -3,6 +3,7 @@ package public
 import (
 	"common/logging"
 	"common/queryapi/gen"
+	"common/queryapi/v2api"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -99,6 +101,7 @@ func (p *edgeAPIProxy) forward(c echo.Context) error {
 	return nil
 }
 
+// writeEdgeAPIFailure answers a failed forward: problem+json under /v2 like edge-api itself, a plain JSON error elsewhere.
 func writeEdgeAPIFailure(writer http.ResponseWriter, request *http.Request, err error) {
 	var timeoutError net.Error
 	status, message := http.StatusBadGateway, edgeAPIUnavailableMessage
@@ -108,9 +111,14 @@ func writeEdgeAPIFailure(writer http.ResponseWriter, request *http.Request, err 
 	if !errors.Is(err, context.Canceled) {
 		logging.Warn("edge-api request failed", types.Server, "path", request.URL.Path, "status", status, "error", err)
 	}
-	writer.Header().Set("Content-Type", echo.MIMEApplicationJSON)
+	contentType, body := echo.MIMEApplicationJSON, any(map[string]string{"error": message})
+	if strings.HasPrefix(request.URL.Path, v2api.PathPrefix) {
+		contentType = v2api.MIMEProblem
+		body = v2api.Problem{Type: v2api.ProblemType, Title: http.StatusText(status), Status: status, Code: v2api.CodeUpstreamUnavailable, Detail: message}
+	}
+	writer.Header().Set(echo.HeaderContentType, contentType)
 	writer.WriteHeader(status)
-	_ = json.NewEncoder(writer).Encode(map[string]string{"error": message})
+	_ = json.NewEncoder(writer).Encode(body)
 }
 
 // mountEdgeAPIV2Routes publishes the /v2 routes edge-api serves.
