@@ -28,12 +28,6 @@ type BookkeepingBankKeeper interface {
 	LogSubAccountTransaction(ctx context.Context, recipient string, sender string, subAccount string, amt sdk.Coin, memo string)
 }
 
-// ParamSubspace defines the expected Subspace interface for parameters.
-type ParamSubspace interface {
-	Get(context.Context, []byte, interface{})
-	Set(context.Context, []byte, interface{})
-}
-
 // RequiredCollateralProvider defines the read-only tokenomics data that the collateral
 // module consumes from inference when computing slash base for staking-driven slashing.
 type RequiredCollateralProvider interface {

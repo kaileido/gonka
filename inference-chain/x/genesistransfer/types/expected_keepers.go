@@ -25,9 +25,3 @@ type BookkeepingBankKeeper interface {
 	SendCoinsFromAccountToModule(context.Context, sdk.AccAddress, string, sdk.Coins, string) error
 	SendCoinsFromModuleToAccount(context.Context, string, sdk.AccAddress, sdk.Coins, string) error
 }
-
-// ParamSubspace defines the expected Subspace interface for parameters.
-type ParamSubspace interface {
-	Get(context.Context, []byte, interface{})
-	Set(context.Context, []byte, interface{})
-}
