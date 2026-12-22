@@ -3,6 +3,7 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -15,12 +16,15 @@ import (
 )
 
 const (
-	// DefaultRetryDelay is the wait before a new attempt; it doubles after every failed one.
+	// DefaultRetryDelay is the wait before a new attempt; it doubles after a failed one, unless the node did not answer its height.
 	DefaultRetryDelay = time.Minute
 	maxRetryDelay     = time.Hour
 	pageLimit         = 1000
 	nodeInfoPath      = "/cosmos.base.tendermint.v1beta1.Service/GetNodeInfo"
 )
+
+// errNoNodeHeight marks an attempt that ended before it cost the node anything, so it does not grow the retry delay.
+var errNoNodeHeight = errors.New("the node does not answer its height")
 
 // Node is what the bootstrap reads from the node.
 type Node interface {
@@ -57,15 +61,19 @@ type Bootstrapper struct {
 	Logger     *slog.Logger
 }
 
-// Run bootstraps the indexes that are not ready, then waits until one is invalidated, until ctx ends.
+// Run bootstraps the indexes that are not ready, then waits until one is invalidated, until ctx ends. An invalidation is acted on one RetryDelay later, so a flapping stream does not start a crawl per gap.
 func (bootstrapper *Bootstrapper) Run(ctx context.Context) error {
 	delay := bootstrapper.RetryDelay
 	for {
-		failed := false
+		failed, grow := false, false
+		wait := bootstrapper.RetryDelay
 		for _, source := range bootstrapper.Sources {
 			if err := bootstrapper.ensure(ctx, source); err != nil {
 				failed = true
-				bootstrapper.Logger.Warn("index bootstrap failed", "index", source.Definition.Name, "err", err, "retry_in", delay)
+				if !errors.Is(err, errNoNodeHeight) {
+					grow, wait = true, delay
+				}
+				bootstrapper.Logger.Warn("index bootstrap failed", "index", source.Definition.Name, "err", err, "retry_in", wait)
 			}
 		}
 		if !failed {
@@ -79,9 +87,9 @@ func (bootstrapper *Bootstrapper) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-bootstrapper.Clock.After(delay):
+		case <-bootstrapper.Clock.After(wait):
 		}
-		if failed {
+		if grow {
 			delay = min(2*delay, maxRetryDelay)
 		}
 	}
@@ -95,7 +103,7 @@ func (bootstrapper *Bootstrapper) ensure(ctx context.Context, source Source) err
 	}
 	height, err := bootstrapper.Node.Height(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errNoNodeHeight, err)
 	}
 	query := func(ctx context.Context, path string, request, response message) error {
 		data, err := request.Marshal()

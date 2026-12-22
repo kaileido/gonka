@@ -33,13 +33,15 @@ type fakeNode struct {
 	grants   map[string][]*feegrant.Grant
 	// summaries page one at a time too.
 	summaries []inferencetypes.EpochPerformanceSummary
+	// onHeight runs before each height answer; its error is the answer.
+	onHeight func() error
 	// onQuery runs before each answer; its error is the answer.
 	onQuery func(path string) error
 }
 
 func newFakeNode(t *testing.T, height int64, writes ...*streamv1.StoreWrite) *fakeNode {
 	t.Helper()
-	node := &fakeNode{t: t, height: height, grants: map[string][]*feegrant.Grant{}, onQuery: func(string) error { return nil }}
+	node := &fakeNode{t: t, height: height, grants: map[string][]*feegrant.Grant{}, onHeight: func() error { return nil }, onQuery: func(string) error { return nil }}
 	for _, write := range writes {
 		grant := &feegrant.Grant{}
 		require.NoError(t, grant.Unmarshal(write.Value))
@@ -53,7 +55,7 @@ func newFakeNode(t *testing.T, height int64, writes ...*streamv1.StoreWrite) *fa
 	return node
 }
 
-func (node *fakeNode) Height(context.Context) (int64, error) { return node.height, nil }
+func (node *fakeNode) Height(context.Context) (int64, error) { return node.height, node.onHeight() }
 
 func page(total int, request *sdkquery.PageRequest) (int, *sdkquery.PageResponse) {
 	position := 0
@@ -261,6 +263,100 @@ func TestRunRetriesAndBootstrapsAgainAfterAGap(t *testing.T) {
 	<-finished
 	cancel()
 	require.ErrorIs(t, <-done, context.Canceled)
+}
+
+// receive fails the test, naming what it waited for, when channel stays silent.
+func receive[T any](t *testing.T, channel <-chan T, what string) T {
+	t.Helper()
+	select {
+	case value := <-channel:
+		return value
+	case <-time.After(10 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
+		panic("unreachable")
+	}
+}
+
+// Test flow:
+// 1. Run the bootstrapper on a manual clock against a node that does not answer its height three times, and expect a wait of one minute each time.
+// 2. Fail the crawl twice, then the height once, then the crawl again, and expect the crawl's waits of 1, 2 and 4 minutes around the height's 1 minute.
+// 3. Let the crawl succeed, write a gap and fail the crawl twice, and expect the waits to start over at 1 minute.
+func TestRunDoublesTheDelayOnlyAfterAFailedCrawl(t *testing.T) {
+	node := newFakeNode(t, 20, nodefixtures.Feegrants(t)[0])
+	bootstrapper := newBootstrapper(t, node)
+	clock := manualClock{waits: make(chan time.Duration), fire: make(chan time.Time, 1)}
+	bootstrapper.Clock = clock
+	finished := make(chan struct{}, 2)
+	bootstrapper.Logger = slog.New(finishedHandler{slog.DiscardHandler, finished})
+	down, pruned := errors.New("connection refused"), errors.New("height has been pruned")
+	heightErr, crawlErr := down, error(nil)
+	node.onHeight = func() error { return heightErr }
+	node.onQuery = func(path string) error {
+		if path == accountsPath {
+			return crawlErr
+		}
+		return nil
+	}
+	// retry expects the wait, sets how the node answers the next attempt and ends the wait.
+	retry := func(want time.Duration, nextHeightErr, nextCrawlErr error, what string) {
+		t.Helper()
+		require.Equal(t, want, receive(t, clock.waits, what), what)
+		heightErr, crawlErr = nextHeightErr, nextCrawlErr
+		clock.fire <- time.Time{}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- bootstrapper.Run(ctx) }()
+
+	retry(time.Minute, down, nil, "the wait after the first height failure")
+	retry(time.Minute, down, nil, "the wait after the second height failure")
+	retry(time.Minute, nil, pruned, "the wait after the third height failure")
+	retry(time.Minute, nil, pruned, "the wait after the first failed crawl")
+	retry(2*time.Minute, down, nil, "the wait after the second failed crawl")
+	retry(time.Minute, nil, pruned, "the wait after a height failure between failed crawls")
+	retry(4*time.Minute, nil, nil, "the wait after the third failed crawl")
+	receive(t, finished, "the first bootstrap")
+	require.NoError(t, bootstrapper.Store.WriteGap(&streamv1.GapFrame{FromHeight: 21, ToHeight: 30}))
+	node.height = 31
+	retry(time.Minute, nil, pruned, "the wait after the gap")
+	retry(time.Minute, nil, pruned, "the wait after the first failed crawl since the success")
+	retry(2*time.Minute, nil, nil, "the wait after the second failed crawl since the success")
+	receive(t, finished, "the bootstrap after the gap")
+	cancel()
+	require.ErrorIs(t, receive(t, done, "Run to return"), context.Canceled)
+}
+
+// Test flow:
+// 1. Run two sources: in every round the first one's crawl fails and the node does not answer the second one's height.
+// 2. Expect the waits of a failed crawl, 1 and then 2 minutes.
+func TestRunGrowsTheDelayWhenOneSourceFailsItsCrawl(t *testing.T) {
+	node := newFakeNode(t, 20, nodefixtures.Feegrants(t)[0])
+	bootstrapper := newBootstrapper(t, node)
+	bootstrapper.Sources = []Source{Feegrant, EpochSummaries}
+	clock := manualClock{waits: make(chan time.Duration), fire: make(chan time.Time, 1)}
+	bootstrapper.Clock = clock
+	heights := 0
+	node.onHeight = func() error {
+		if heights++; heights%2 == 0 {
+			return errors.New("connection refused")
+		}
+		return nil
+	}
+	node.onQuery = func(path string) error {
+		if path == accountsPath {
+			return errors.New("height has been pruned")
+		}
+		return nil
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- bootstrapper.Run(ctx) }()
+
+	require.Equal(t, time.Minute, receive(t, clock.waits, "the wait after the first round"))
+	clock.fire <- time.Time{}
+	require.Equal(t, 2*time.Minute, receive(t, clock.waits, "the wait after the second round"))
+	cancel()
+	require.ErrorIs(t, receive(t, done, "Run to return"), context.Canceled)
 }
 
 // Test flow:
