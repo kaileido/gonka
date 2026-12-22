@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -159,6 +160,31 @@ func TestV2AnswersNotReadyBeforeTheFirstCommitAndWithoutACommitSource(t *testing
 			requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
 		}
 	}
+}
+
+// Test flow:
+//  1. Request a /v2 document route before any commit.
+//  2. Commit a height, then move the clock past the limit on a silent commit source and request it again.
+//  3. Expect 503 not_ready both times, with a detail that says which of the two it is.
+func TestV2NotReadyDetailTellsNoHeightFromASilentSource(t *testing.T) {
+	_, router := loadV2Spec(t)
+	fixture := newV2Fixture(t, inferenceBackends(goldenModelsInference)(t))
+	requireNotReady := func(detail string) {
+		t.Helper()
+		request := newV2Request(t, "/v2/models")
+		recorder := fixture.serve(request)
+		require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
+		var problem map[string]any
+		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &problem))
+		assert.Equal(t, "not_ready", problem["code"])
+		assert.Equal(t, detail, problem["detail"])
+		requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
+	}
+
+	requireNotReady("no committed height is known yet")
+	fixture.commit(storeFirstHeight)
+	fixture.clock.advance(time.Minute + time.Second)
+	requireNotReady("the commit source has reported no new height for over a minute")
 }
 
 // Test flow:

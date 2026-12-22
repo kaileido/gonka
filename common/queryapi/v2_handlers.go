@@ -37,6 +37,9 @@ const (
 // notReadyDetail is what a /v2 route says before it has a committed height.
 const notReadyDetail = "no committed height is known yet"
 
+// silentSourceDetail is what it says once the height it had is older than sourceSilentLimit.
+const silentSourceDetail = "the commit source has reported no new height for over a minute"
+
 // V2Handlers serves the /v2 routes from the documents /v1 serves, wrapped in the envelope of package v2api.
 // Without documents, a commit source of none, every route but /v2/status answers 503 not_ready.
 // publishedETag is the ETag the last doc event announced and lastPublishedHeight the last height published; only PublishCommit touches them.
@@ -90,9 +93,14 @@ func (v *V2Handlers) committedHeight() (int64, error) {
 	if v.documents == nil {
 		return 0, v2api.NewFailure(http.StatusServiceUnavailable, v2api.CodeNotReady, "commit source is "+SourceNameNone)
 	}
+	// Read before the height, so a first commit landing in between is not reported as a silent source.
+	detail := notReadyDetail
+	if v.documents.committed.Load() != 0 {
+		detail = silentSourceDetail
+	}
 	height := v.documents.committedHeight()
 	if height == 0 {
-		return 0, v2api.NewFailure(http.StatusServiceUnavailable, v2api.CodeNotReady, notReadyDetail)
+		return 0, v2api.NewFailure(http.StatusServiceUnavailable, v2api.CodeNotReady, detail)
 	}
 	return height, nil
 }
