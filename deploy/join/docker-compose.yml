@@ -28,6 +28,7 @@ x-proxy-policy: &proxy-policy
     - DISABLE_FAIL2BAN=${DISABLE_FAIL2BAN:-true}
     - EDGE_API_SERVICE_NAME=${EDGE_API_SERVICE_NAME:-}
     - EDGE_API_PORT=${EDGE_API_PORT:-18080}
+    - EDGE_API_EVENTS_CONN_LIMIT=${EDGE_API_EVENTS_CONN_LIMIT:-4}
   volumes:
     - ${SSL_CERT_SOURCE:-./secrets/nginx-ssl}:/etc/nginx/ssl
   networks:
