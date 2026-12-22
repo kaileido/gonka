@@ -147,7 +147,7 @@ func TestLoadConfig_CommitSource(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "comet-ws", cfg.CommitSource)
 
-	t.Setenv(envReaddURL, "http://readd:8080")
+	t.Setenv(envReaddURL, "http://readd:26680")
 	for _, supported := range []string{"comet-ws", "readd", "none"} {
 		t.Setenv(envCommitSource, " "+supported+" ")
 		cfg, err = loadConfig()
@@ -184,10 +184,10 @@ func TestLoadConfig_ReaddNeedsItsURL(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), envReaddURL)
 
-	t.Setenv(envReaddURL, " http://readd:8080 ")
+	t.Setenv(envReaddURL, " http://readd:26680 ")
 	cfg, err := loadConfig()
 	require.NoError(t, err)
-	assert.Equal(t, "http://readd:8080", cfg.ReaddURL)
+	assert.Equal(t, "http://readd:26680", cfg.ReaddURL)
 }
 
 // Test flow:

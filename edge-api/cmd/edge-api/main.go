@@ -352,7 +352,7 @@ func loadConfig() (config, error) {
 	}
 	readdURL := strings.TrimSpace(os.Getenv(envReaddURL))
 	if commitSource == docs.SourceNameReadd && readdURL == "" {
-		return config{}, fmt.Errorf("%s is required when %s=%s (example: http://readd:8080)", envReaddURL, envCommitSource, docs.SourceNameReadd)
+		return config{}, fmt.Errorf("%s is required when %s=%s (example: http://readd:26680)", envReaddURL, envCommitSource, docs.SourceNameReadd)
 	}
 	shadowRate, err := shadowRateFromEnv()
 	if err != nil {
