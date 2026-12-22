@@ -26,6 +26,7 @@ import (
 
 	"readd/bootstrap"
 	"readd/broker"
+	"readd/freshness"
 	"readd/grpcapi"
 	"readd/index"
 	"readd/ingest"
@@ -60,6 +61,7 @@ type config struct {
 	websocketEventTypes       string
 	websocketEnabled          bool
 	shadowSampleRate          float64
+	indexMaxLag               int64
 }
 
 func parseFlags(arguments []string) (config, error) {
@@ -76,6 +78,7 @@ func parseFlags(arguments []string) (config, error) {
 	flags.StringVar(&cfg.websocketEventTypes, "websocket-event-types", strings.Join(rpccompat.DefaultEventTypes, ","), "event types the /websocket subscription serves, comma separated")
 	flags.BoolVar(&cfg.websocketEnabled, "websocket-enabled", true, "serve the CometBFT-compatible /websocket subscription")
 	flags.Float64Var(&cfg.shadowSampleRate, "shadow-sample-rate", 0, "fraction of index answers, from 0 to 1, also asked of the node and compared")
+	flags.Int64Var(&cfg.indexMaxLag, "index-max-lag-heights", freshness.DefaultMaxLag, "heights an index may be behind the node and still answer; 0 refuses whenever a block is still on its way")
 	if err := flags.Parse(arguments); err != nil {
 		return cfg, err
 	}
@@ -84,6 +87,9 @@ func parseFlags(arguments []string) (config, error) {
 	}
 	if !(cfg.shadowSampleRate >= 0 && cfg.shadowSampleRate <= 1) {
 		return cfg, fmt.Errorf("--shadow-sample-rate must be from 0 to 1, got %v", cfg.shadowSampleRate)
+	}
+	if cfg.indexMaxLag < 0 {
+		return cfg, fmt.Errorf("--index-max-lag-heights must not be negative, got %d", cfg.indexMaxLag)
 	}
 	if cfg.socket == "" {
 		cfg.socket = stream.SocketPath(cfg.home)
@@ -152,6 +158,8 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	metrics := prometheus.NewRegistry()
 	mux.Handle(metricsPath, promhttp.HandlerFor(metrics, promhttp.HandlerOpts{}))
 	shadowed := shadow.New(node, cfg.shadowSampleRate, metrics, logger)
+	monitor := &freshness.Monitor{Node: node, Clock: realClock{}, Store: heldStore, Indexes: indexNames(indexSources), MaxLag: cfg.indexMaxLag, Logger: logger}
+	metrics.MustRegister(monitor)
 	mux.Handle("/", rpccompat.NewCache(heldStore, upstream))
 
 	grpcListener, err := net.Listen("tcp", cfg.grpcListen)
@@ -159,11 +167,16 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 		return fmt.Errorf("listen for gRPC: %w", err)
 	}
 	grpcServer := grpcapi.NewServer(&grpcapi.Service{Broker: hub})
-	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore, Shadow: shadowed})
-	inferencetypes.RegisterQueryServer(grpcServer, &grpcapi.InferenceQuery{Store: heldStore, Shadow: shadowed})
+	feegrant.RegisterQueryServer(grpcServer, &grpcapi.FeegrantQuery{Store: heldStore, Freshness: monitor, Shadow: shadowed})
+	inferencetypes.RegisterQueryServer(grpcServer, &grpcapi.InferenceQuery{Store: heldStore, Freshness: monitor, Shadow: shadowed})
 	bootstrapper := &bootstrap.Bootstrapper{Store: heldStore, Node: node, Clock: realClock{}, Sources: indexSources, RetryDelay: bootstrap.DefaultRetryDelay, Logger: logger}
 	httpServer := &http.Server{Addr: cfg.httpListen, Handler: mux, ReadHeaderTimeout: headerTimeout, BaseContext: func(net.Listener) context.Context { return ctx }}
 	errs := make(chan error, serverCount)
+	monitorDone := make(chan struct{})
+	go func() {
+		monitor.Run(ctx)
+		close(monitorDone)
+	}()
 	readerDone := make(chan struct{})
 	go func() { errs <- grpcServer.Serve(grpcListener) }()
 	go func() { errs <- httpServer.ListenAndServe() }()
@@ -194,7 +207,16 @@ func run(parent context.Context, cfg config, logger *slog.Logger) error {
 	<-readerDone
 	<-bootstrapDone
 	<-shadowDone
+	<-monitorDone
 	return err
+}
+
+func indexNames(sources []bootstrap.Source) []string {
+	names := make([]string, 0, len(sources))
+	for _, source := range sources {
+		names = append(names, source.Definition.Name)
+	}
+	return names
 }
 
 func indexDefinitions(sources []bootstrap.Source) []index.Definition {

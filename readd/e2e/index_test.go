@@ -17,10 +17,12 @@ import (
 	"github.com/cosmos/cosmos-sdk/x/feegrant"
 
 	"readd/broker"
+	"readd/freshness"
 	"readd/grpcapi"
 	"readd/index"
 	"readd/internal/nodefixtures"
 	"readd/internal/testframes"
+	"readd/internal/testmonitor"
 	"readd/store"
 )
 
@@ -28,7 +30,7 @@ func feegrantClient(t *testing.T, heldStore *store.Store) feegrant.QueryClient {
 	t.Helper()
 	listener := bufconn.Listen(bufferBytes)
 	server := grpcapi.NewServer(&grpcapi.Service{Broker: broker.New(heldStore)})
-	feegrant.RegisterQueryServer(server, &grpcapi.FeegrantQuery{Store: heldStore})
+	feegrant.RegisterQueryServer(server, &grpcapi.FeegrantQuery{Store: heldStore, Freshness: testmonitor.Start(t, heldStore, freshness.DefaultMaxLag, 1, nil).Monitor})
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	connection, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }),

@@ -16,6 +16,7 @@ import (
 
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
+	"readd/freshness"
 	"readd/index"
 	"readd/shadow"
 	"readd/store"
@@ -24,8 +25,8 @@ import (
 // heightHeader carries the requested height to the node and the answered one back.
 const heightHeader = "x-cosmos-block-height"
 
-// openView returns the index as it answers this call: the requested height must be absent, 0 or the index marker.
-func openView(ctx context.Context, held *store.Store, name string) (*store.View, error) {
+// openView returns the index as it answers this call: it must be close enough to the node, and the requested height absent, 0 or the index marker.
+func openView(ctx context.Context, held *store.Store, monitor *freshness.Monitor, name string) (*store.View, error) {
 	requested := int64(0)
 	if incoming, ok := metadata.FromIncomingContext(ctx); ok {
 		if values := incoming.Get(heightHeader); len(values) > 0 {
@@ -43,6 +44,10 @@ func openView(ctx context.Context, held *store.Store, name string) (*store.View,
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
+	if err := monitor.Check(name, view.Height); err != nil {
+		_ = view.Close()
+		return nil, status.Error(codes.Unavailable, err.Error())
+	}
 	if requested != 0 && requested != view.Height {
 		_ = view.Close()
 		return nil, status.Errorf(codes.OutOfRange, "height %d is not served, the %s index is at %d", requested, name, view.Height)
@@ -57,13 +62,14 @@ func openView(ctx context.Context, held *store.Store, name string) (*store.View,
 // FeegrantQuery answers cosmos.feegrant.v1beta1.Query/AllowancesByGranter from the granter index.
 type FeegrantQuery struct {
 	feegrant.UnimplementedQueryServer
-	Store  *store.Store
-	Shadow *shadow.Shadow
+	Store     *store.Store
+	Freshness *freshness.Monitor
+	Shadow    *shadow.Shadow
 }
 
 // AllowancesByGranter answers what the node answers at the index height, errors of the address and the pagination included.
 func (query *FeegrantQuery) AllowancesByGranter(ctx context.Context, request *feegrant.QueryAllowancesByGranterRequest) (*feegrant.QueryAllowancesByGranterResponse, error) {
-	view, err := openView(ctx, query.Store, index.Feegrant.Name)
+	view, err := openView(ctx, query.Store, query.Freshness, index.Feegrant.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -85,13 +91,14 @@ func (query *FeegrantQuery) AllowancesByGranter(ctx context.Context, request *fe
 // InferenceQuery answers inference.inference.Query/EpochPerformanceSummary from the epoch index.
 type InferenceQuery struct {
 	inferencetypes.UnimplementedQueryServer
-	Store  *store.Store
-	Shadow *shadow.Shadow
+	Store     *store.Store
+	Freshness *freshness.Monitor
+	Shadow    *shadow.Shadow
 }
 
 // EpochPerformanceSummary answers every summary of the epoch in the node's order.
 func (query *InferenceQuery) EpochPerformanceSummary(ctx context.Context, request *inferencetypes.QueryEpochPerformanceSummaryByEpochRequest) (*inferencetypes.QueryEpochPerformanceSummaryByEpochResponse, error) {
-	view, err := openView(ctx, query.Store, index.EpochSummaries.Name)
+	view, err := openView(ctx, query.Store, query.Freshness, index.EpochSummaries.Name)
 	if err != nil {
 		return nil, err
 	}

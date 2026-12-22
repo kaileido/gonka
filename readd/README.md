@@ -28,6 +28,7 @@ readd --home $HOME_DIR --node-rpc http://127.0.0.1:26657
 | `--websocket-enabled` | `true` | Serve `/websocket`. |
 | `--websocket-event-types` | `devshard_escrow_created,devshard_escrow_settled` | Event types `/websocket` serves. |
 | `--shadow-sample-rate` | `0` | Fraction of index answers, from 0 to 1, also asked of the node at the same height and compared byte for byte. |
+| `--index-max-lag-heights` | `5` | Heights an index may be behind the node's latest height and still answer; a larger lag is `Unavailable`. 0 refuses whenever a block is still on its way. |
 
 The raw transactions of the stored heights are part of `fb/`, so the store holds them for `--retention-heights` heights.
 
@@ -39,9 +40,9 @@ The raw transactions of the stored heights are part of `fb/`, so the store holds
 - `topics` empty means every topic. `HEIGHTS` sends `num_txs` and the written units (store and first key byte) of each block. `EVENTS` sends each ABCI event of the transactions (`tx_index` is the position in the block, `tx_hash` its CometBFT hash) and of the block itself (`tx_index = -1`), filtered by `event_types`; the attribute keys and values are the strings the chain emitted. `UNITS` sends the writes whose store and key prefix match one of `units`. `EPOCH` sends the effective epoch index when a block writes it, `PARAMS` the stored inference params bytes when a block writes them.
 - A gap body (`GapBody`, heights `from_height` to `to_height`) is sent whatever the topics, at the first height it covers, whenever the stream passes heights readd did not receive. The epoch phase is not part of `EpochBody` yet.
 
-`cosmos.feegrant.v1beta1.Query/AllowancesByGranter` is served under the node's method name with the node's request and response messages, and its bytes are those of the node at the index height, pagination included. The paginator is chosen at bootstrap from the node's Cosmos SDK version, because v0.53 and later versions name `next_key` differently. The answer carries the height in `x-cosmos-block-height`; a request that asks for another height than 0 or that one is `OutOfRange`, and an index that is not ready is `Unavailable`. `inference.inference.Query/EpochPerformanceSummary` (all summaries of one epoch) is served the same way from its own index. Every other method of these two services is `Unimplemented`.
+`cosmos.feegrant.v1beta1.Query/AllowancesByGranter` is served under the node's method name with the node's request and response messages, and its bytes are those of the node at the index height, pagination included. The paginator is chosen at bootstrap from the node's Cosmos SDK version, because v0.53 and later versions name `next_key` differently. The answer carries the height in `x-cosmos-block-height`; a request that asks for another height than 0 or that one is `OutOfRange`, and an index is `Unavailable` while it is not ready or lags the node, as below. `inference.inference.Query/EpochPerformanceSummary` (all summaries of one epoch) is served the same way from its own index. Every other method of these two services is `Unimplemented`.
 
-Without a stream an index stays at its bootstrap height and keeps answering as of that height, so a caller that needs fresh data must read the height header.
+An index answers only while it is at most `--index-max-lag-heights` behind the node, so without a stream it stops answering once the node moves past that limit, and answers again when ingest catches up. readd reads the node height from `--node-rpc` once a second, never on the query path, and each read gives up after 2 s. A failed read keeps the last height, and until the first successful read every index query is `Unavailable`. The `Unavailable` message names the index height and the node height, and `/metrics` has `readd_index_lag_heights{index="feegrant"}` and `{index="eps"}`; a missing series means the index is not ready or the node height is not known yet, so an alert needs `absent()` too.
 
 A sampled answer is compared after the reply by one worker over a queue of 64, and counted in `readd_shadow_total{method,result}` with result `match`, `mismatch`, `error` or `dropped`; `GET /metrics` on the HTTP server serves it. Each `AllowancesByGranter` sample costs the node the full feegrant scan the index avoids, so keep the rate low.
 
@@ -71,6 +72,7 @@ The other secondary indexes (event, epoch snapshot and params history tables), s
 
 ## Known limits
 
+- The lag is measured against this node's last read height: while the node RPC is unreadable, or the node itself is behind the chain, an index close to that height keeps answering.
 - Nothing compares the chain id or the app hash of the stored heights with the node: if the node's data is reset and `<home>/data/readd` is kept, readd serves the old chain's `block_results` as `hit`; delete the readd store with the node's data.
 - The ingest reader has no read deadline on the socket and SSE has no keepalive comment.
 - A stored gap is pruned only when a block is stored after it.

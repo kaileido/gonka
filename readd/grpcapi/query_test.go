@@ -22,18 +22,20 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"readd/broker"
+	"readd/freshness"
 	"readd/grpcapi"
 	"readd/index"
 	"readd/internal/nodefixtures"
+	"readd/internal/testmonitor"
 	"readd/store"
 )
 
-func serveQueries(t *testing.T, held *store.Store) *grpc.ClientConn {
+func serveQueries(t *testing.T, held *store.Store, monitor *freshness.Monitor) *grpc.ClientConn {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpcapi.NewServer(&grpcapi.Service{Broker: broker.New(held)})
-	feegrant.RegisterQueryServer(server, &grpcapi.FeegrantQuery{Store: held})
-	inferencetypes.RegisterQueryServer(server, &grpcapi.InferenceQuery{Store: held})
+	feegrant.RegisterQueryServer(server, &grpcapi.FeegrantQuery{Store: held, Freshness: monitor})
+	inferencetypes.RegisterQueryServer(server, &grpcapi.InferenceQuery{Store: held, Freshness: monitor})
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	connection, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return listener.DialContext(ctx) }),
@@ -51,7 +53,7 @@ func TestAllowancesByGranterOverGRPC(t *testing.T) {
 	held, err := store.Open("db", store.Options{FS: vfs.NewMem(), Indexes: []index.Definition{index.Feegrant}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, held.Close()) })
-	client := feegrant.NewQueryClient(serveQueries(t, held))
+	client := feegrant.NewQueryClient(serveQueries(t, held, testmonitor.Start(t, held, freshness.DefaultMaxLag, 10, nil).Monitor))
 	sample := nodefixtures.Feegrants(t)[0]
 	var grant feegrant.Grant
 	require.NoError(t, grant.Unmarshal(sample.Value))
@@ -98,7 +100,7 @@ func TestEpochPerformanceSummaryOverGRPC(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, held.Close()) })
 	require.NoError(t, held.ResetIndex(index.EpochSummaries))
 	require.NoError(t, held.CompleteIndex(index.EpochSummaries, 10, store.DialectCollections))
-	client := inferencetypes.NewQueryClient(serveQueries(t, held))
+	client := inferencetypes.NewQueryClient(serveQueries(t, held, testmonitor.Start(t, held, freshness.DefaultMaxLag, 10, nil).Monitor))
 	sample := nodefixtures.EpochSummaries(t)
 
 	var changed inferencetypes.EpochPerformanceSummary
