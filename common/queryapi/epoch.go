@@ -290,10 +290,13 @@ func (c *epochCore) response(excluded []gen.ExcludedParticipant) *gen.ActivePart
 	}
 }
 
+// errEpochZero is what reading the participants of epoch 0 fails with: it has none.
+var errEpochZero = echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+
 // loadEpochCore reads the stored participants of epoch at queryHeight, the proof, the block after their creation and the validators.
 func loadEpochCore(ctx context.Context, c ChainClient, epoch uint64, queryHeight int64) (*epochCore, error) {
 	if epoch == 0 {
-		return nil, echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+		return nil, errEpochZero
 	}
 
 	// First query without proof to read CreatedAtBlockHeight from the value.

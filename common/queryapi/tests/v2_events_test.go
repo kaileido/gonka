@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -13,6 +14,8 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"common/queryapi/docs"
 )
@@ -343,4 +346,82 @@ func TestV2EventsAnnounceAGapAndKeepTheAnnouncementForReplay(t *testing.T) {
 	require.NotEmpty(t, resumed.Replay)
 	assert.Equal(t, docs.EventResync, resumed.Replay[0].Name)
 	assert.JSONEq(t, `{"from":1005,"reason":"source gap"}`, string(resumed.Replay[0].Data))
+}
+
+// currentEpochInference is goldenInference with a current epoch, or a failure to read it, that a test sets between heights.
+type currentEpochInference struct {
+	*goldenInference
+	epoch   uint64
+	failure error
+}
+
+func (s *currentEpochInference) GetCurrentEpoch(context.Context, *inferencetypes.QueryGetCurrentEpochRequest) (*inferencetypes.QueryGetCurrentEpochResponse, error) {
+	if s.failure != nil {
+		return nil, s.failure
+	}
+	return &inferencetypes.QueryGetCurrentEpochResponse{Epoch: s.epoch}, nil
+}
+
+// captureErrorLog collects what is logged at ERROR until the test ends.
+func captureErrorLog(t *testing.T) *strings.Builder {
+	t.Helper()
+	logged := &strings.Builder{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logged, &slog.HandlerOptions{Level: slog.LevelError})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return logged
+}
+
+// publishedNames drains the events already published to a subscription.
+func publishedNames(events <-chan docs.Event) []string {
+	var names []string
+	for len(events) > 0 {
+		names = append(names, (<-events).Name)
+	}
+	return names
+}
+
+func currentEpochFixture(t *testing.T, inference *currentEpochInference) *v2Fixture {
+	t.Helper()
+	return newV2Fixture(t, goldenBackends{inference: inference, comet: newGoldenEpochComet(t, false)})
+}
+
+// Test flow:
+//  1. Subscribe, then publish two heights of a chain in epoch 0, which has no participants document.
+//  2. Move the chain to a later epoch and publish the next height.
+//  3. Expect height events only and no ERROR record in epoch 0, then a doc event again.
+func TestV2EventsAnnounceNoDocumentAndNoErrorInEpochZero(t *testing.T) {
+	inference := &currentEpochInference{goldenInference: goldenEpochInference()}
+	fixture := currentEpochFixture(t, inference)
+	logged := captureErrorLog(t)
+	subscription, err := fixture.v2.Events().Subscribe(false, 0)
+	require.NoError(t, err)
+
+	fixture.v2.PublishCommit(context.Background(), docs.CommitEvent{Height: storeFirstHeight})
+	fixture.v2.PublishCommit(context.Background(), docs.CommitEvent{Height: storeFirstHeight + 1})
+
+	assert.Equal(t, []string{docs.EventHeight, docs.EventHeight}, publishedNames(subscription.Events))
+	assert.Empty(t, logged.String())
+
+	inference.epoch = goldenCurrentEpoch
+	fixture.v2.PublishCommit(context.Background(), docs.CommitEvent{Height: storeFirstHeight + 2})
+
+	assert.Equal(t, []string{docs.EventDocument, docs.EventHeight}, publishedNames(subscription.Events))
+}
+
+// Test flow:
+//  1. Subscribe, then publish a height whose current epoch the node cannot answer.
+//  2. Read the events and the log.
+//  3. Expect the height event without a doc event, and an ERROR record for the failed build.
+func TestV2EventsLogAFailedDocumentBuildAtError(t *testing.T) {
+	inference := &currentEpochInference{goldenInference: goldenEpochInference(), failure: status.Error(codes.Unavailable, "node is down")}
+	fixture := currentEpochFixture(t, inference)
+	logged := captureErrorLog(t)
+	subscription, err := fixture.v2.Events().Subscribe(false, 0)
+	require.NoError(t, err)
+
+	fixture.v2.PublishCommit(context.Background(), docs.CommitEvent{Height: storeFirstHeight})
+
+	assert.Equal(t, []string{docs.EventHeight}, publishedNames(subscription.Events))
+	assert.Contains(t, logged.String(), `level=ERROR msg="event document build failed"`)
 }

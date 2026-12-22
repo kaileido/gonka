@@ -81,6 +81,9 @@ func (v *V2Handlers) documentEvent(ctx context.Context, height int64, published 
 	buildCtx, cancel := context.WithTimeout(ctx, eventBuildTimeout)
 	defer cancel()
 	doc, err := v.documents.epochParticipantsDocument(buildCtx, currentEpochArgument, height)
+	if errors.Is(err, errEpochZero) {
+		return docs.Event{}, published, false
+	}
 	if err != nil {
 		slog.Error("event document build failed", "kind", docs.KindEpochParticipants, "height", height, "error", err)
 		return docs.Event{}, published, false
