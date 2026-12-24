@@ -6,10 +6,10 @@ The inference module is split into units, each a Go package with its own state a
 | --- | --- | --- |
 | `module` | the `AppModule`, genesis, autocli, staking and BLS hooks; hands BeginBlock and EndBlock to `epoch` | `epoch`, `keeper`, `epochgroup`, `simulation` |
 | `epoch` | the epoch stage machine run from EndBlock, weight computation, validator-set changes, epoch groups, confirmation PoC, challenge segment decisions, the delegation pipeline, model assignment, inference expiry | `keeper`, `epochgroup`, `calculations`, `coefficients` |
-| `keeper` | the store, the Msg server and query server, permission checks, and the thin delegates to the units below | `bridge`, `devshard`, `ops`, `params`, `poc`, `settle`, `epochgroup`, `calculations` |
+| `keeper` | the store, the Msg server and query server, permission checks, funded work coins, the warm-key log, and the thin delegates to the units below | `bridge`, `devshard`, `ops`, `params`, `poc`, `settle`, `epochgroup`, `calculations` |
 | `poc` | PoC v1 and v2 batches, store commits, validations, challenge state, creation and payout, delegation Msg handlers, confirmation PoC events | `settle` |
 | `settle` | claim rewards, account settlement, Bitcoin-style rewards, dynamic pricing, developer stats, devshard pruning | `epochgroup`, `calculations` |
-| `devshard` | devshard escrow create and settle, approved versions, host stats, the settlement quorum rule | `epochgroup`, `calculations` |
+| `devshard` | devshard escrow create and settle, approved versions and their pass-count policies, host stats, the settlement quorum rule | `epochgroup`, `calculations` |
 | `bridge` | bridge, wrapped tokens, liquidity pool, refunds and recheck | `epochgroup` |
 | `ops` | maintenance windows, participants, the allow list, hardware nodes, partial upgrades | none |
 | `params` | parameter reads, including the per-block cache used in EndBlock | none |
