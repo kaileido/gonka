@@ -9,6 +9,7 @@ import (
 // readdEvent is the part of readd's StreamEvent JSON that the source reads; int64 fields are JSON strings and bytes are base64.
 type readdEvent struct {
 	Height     int64            `json:"height,string"`
+	BlockHash  []byte           `json:"block_hash"`
 	AppHash    []byte           `json:"app_hash"`
 	Time       time.Time        `json:"time"`
 	HeightBody *readdHeightBody `json:"height_body"`
@@ -49,7 +50,7 @@ func decodeReaddEvent(data []byte) (event CommitEvent, ok bool, err error) {
 		for _, unit := range decoded.HeightBody.WrittenUnits {
 			written = append(written, Dep(unit))
 		}
-		return CommitEvent{Height: decoded.Height, Time: decoded.Time, AppHash: decoded.AppHash, Written: written}, true, nil
+		return CommitEvent{Height: decoded.Height, Time: decoded.Time, AppHash: decoded.AppHash, BlockHash: decoded.BlockHash, Written: written}, true, nil
 	}
 	return CommitEvent{}, false, nil
 }

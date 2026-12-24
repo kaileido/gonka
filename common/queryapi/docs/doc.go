@@ -132,8 +132,9 @@ type Dep struct {
 type CommitEvent struct {
 	Height int64
 	Time   time.Time
-	// AppHash is empty when the source does not know it.
-	AppHash []byte
+	// AppHash and BlockHash are empty when the source does not know them.
+	AppHash   []byte
+	BlockHash []byte
 	// Written is nil when the source cannot say which prefixes changed; freshness classes decide then.
 	Written []Dep
 	// Resync means heights may have been missed: every document that is not immutable is stale.

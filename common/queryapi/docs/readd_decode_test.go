@@ -26,16 +26,16 @@ func frameData(t *testing.T, frame string) []byte {
 
 // Test flow:
 //  1. Decode every frame of the stream recorded from readd: heights 1 to 4, a gap over 5 and 6, and height 7.
-//  2. Each event carries the height, time, app hash and the written prefixes as recorded; an empty block gives an empty, non-nil Written; the gap gives a resync at its last height.
+//  2. Each event carries the height, time, app hash, block hash and the written prefixes as recorded; an empty block gives an empty, non-nil Written; the gap gives a resync at its last height.
 func TestDecodeReaddEvent_ReadsTheRecordedStreamExactly(t *testing.T) {
 	wantTime := func(second int) time.Time { return time.Date(2023, time.November, 14, 22, 13, second, 0, time.UTC) }
 	want := []CommitEvent{
-		{Height: 1, Time: wantTime(21), AppHash: []byte{0xa0, 1}, Written: []Dep{}},
-		{Height: 2, Time: wantTime(22), AppHash: []byte{0xa0, 2}, Written: []Dep{{Store: "inference", Prefix: []byte{0x06}}}},
-		{Height: 3, Time: wantTime(23), AppHash: []byte{0xa0, 3}, Written: []Dep{{Store: "bank", Prefix: []byte{0x02}}, {Store: "bls", Prefix: []byte("e")}}},
-		{Height: 4, Time: wantTime(24), AppHash: []byte{0xa0, 4}, Written: []Dep{{Store: "upgrade", Prefix: []byte{0x01}}}},
+		{Height: 1, Time: wantTime(21), AppHash: []byte{0xa0, 1}, BlockHash: []byte{0xb0, 1}, Written: []Dep{}},
+		{Height: 2, Time: wantTime(22), AppHash: []byte{0xa0, 2}, BlockHash: []byte{0xb0, 2}, Written: []Dep{{Store: "inference", Prefix: []byte{0x06}}}},
+		{Height: 3, Time: wantTime(23), AppHash: []byte{0xa0, 3}, BlockHash: []byte{0xb0, 3}, Written: []Dep{{Store: "bank", Prefix: []byte{0x02}}, {Store: "bls", Prefix: []byte("e")}}},
+		{Height: 4, Time: wantTime(24), AppHash: []byte{0xa0, 4}, BlockHash: []byte{0xb0, 4}, Written: []Dep{{Store: "upgrade", Prefix: []byte{0x01}}}},
 		{Height: 6, Resync: true},
-		{Height: 7, Time: wantTime(27), AppHash: []byte{0xa0, 7}, Written: []Dep{}},
+		{Height: 7, Time: wantTime(27), AppHash: []byte{0xa0, 7}, BlockHash: []byte{0xb0, 7}, Written: []Dep{}},
 	}
 
 	frames := fixtureFrames(t)
