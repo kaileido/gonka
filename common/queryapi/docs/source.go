@@ -39,7 +39,7 @@ type HeaderFeed interface {
 	LatestHeader(ctx context.Context) (Header, error)
 }
 
-// Clock is the time HeaderSource waits on; tests drive it by hand.
+// Clock is the time a commit source waits on; tests drive it by hand.
 type Clock interface {
 	After(duration time.Duration) <-chan time.Time
 }
@@ -48,6 +48,7 @@ type Clock interface {
 type SystemClock struct{}
 
 func (SystemClock) After(duration time.Duration) <-chan time.Time { return time.After(duration) }
+func (SystemClock) Now() time.Time                                { return time.Now() }
 
 // HeaderSource is a CommitSource that works on a stock node: it follows the header subscription, and while that is down or silent it polls the latest height.
 type HeaderSource struct {

@@ -7,6 +7,7 @@ import (
 	"decentralized-api/chainphase"
 	"decentralized-api/cosmosclient"
 	"decentralized-api/internal/bls"
+	"decentralized-api/internal/chainstream"
 	"decentralized-api/internal/event_listener/chainevents"
 	"decentralized-api/internal/startup"
 	"decentralized-api/statsstorage"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"common/logging"
+	"common/queryapi/docs"
 
 	"github.com/gorilla/websocket"
 	"github.com/productscience/inference/x/inference/types"
@@ -63,6 +65,7 @@ type EventListener struct {
 	feed          *HostEventFeed
 	hostStore     HostEventStore
 	hostDataDir   string
+	follower      *chainstream.Follower
 }
 
 type EventListenerOption func(*EventListener)
@@ -108,6 +111,13 @@ func WithParticipantAddress(addr string) EventListenerOption {
 func WithOnNewBlockHeader(fn func(chainphase.BlockInfo)) EventListenerOption {
 	return func(el *EventListener) {
 		el.onNewBlockHeader = fn
+	}
+}
+
+// WithFollower runs follower next to the websocket and tells it which blocks the node announced.
+func WithFollower(follower *chainstream.Follower) EventListenerOption {
+	return func(el *EventListener) {
+		el.follower = follower
 	}
 }
 
@@ -222,6 +232,9 @@ func (el *EventListener) Start(ctx context.Context) {
 	if el.feed != nil {
 		go el.feed.Run(ctx)
 	}
+	if el.follower != nil {
+		go el.follower.Follow(ctx, func(docs.CommitEvent) {})
+	}
 
 	el.listen(ctx, blockEventQueue, el.blockObserver.Queue)
 }
@@ -316,6 +329,11 @@ func (el *EventListener) listen(ctx context.Context, blockQueue, mainQueue *Unbo
 
 			if isNewBlockTypeComparison {
 				logging.Info("Event classified as NewBlock", types.EventProcessing, "ID", event.ID, "subscription_query", event.Result.Query, "result_data_type", event.Result.Data.Type)
+				if el.follower != nil {
+					if block, err := parseNewBlockInfo(&event); err == nil {
+						el.follower.NodeBlock(block.Height, block.Hash)
+					}
+				}
 				blockQueue.In <- &event
 				continue
 			}
@@ -378,6 +396,7 @@ func (el *EventListener) recordSyncHeights(earliest, latest int64) {
 	}
 	el.blockObserver.noteEarliest(earliest)
 	el.blockObserver.noteLatest(latest - 1)
+	el.follower.NoteHeight(latest - 1)
 }
 
 func (el *EventListener) isNodeSynced() bool {

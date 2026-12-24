@@ -7,6 +7,7 @@ import (
 	"decentralized-api/chainphase"
 	"decentralized-api/cosmosclient"
 	"decentralized-api/internal/bls"
+	"decentralized-api/internal/chainstream"
 	"decentralized-api/internal/event_listener"
 	"decentralized-api/internal/mlnodeping"
 	"decentralized-api/internal/modelmanager"
@@ -32,6 +33,7 @@ import (
 
 	"common/httpguard"
 	"common/logging"
+	"common/queryapi/docs"
 	"decentralized-api/observability"
 	"decentralized-api/participant"
 	"encoding/json"
@@ -167,6 +169,12 @@ func main() {
 		panic(err)
 	}
 
+	follower, err := chainstream.New(configManager.GetChainNodeConfig().ReaddUrl, docs.SystemClock{})
+	if err != nil {
+		log.Fatalf("DAPI_CHAIN_NODE__READD_URL: %v", err)
+	}
+	recorder.UseFollower(follower)
+
 	// Version sync is handled later in the event processing loop when blockchain is fully ready
 	// This prevents EOF errors during startup from breaking the entire application
 
@@ -290,6 +298,7 @@ func main() {
 		event_listener.WithHostEventRing(hostEventRing),
 		event_listener.WithHostEventPersistence(hostStore, hostEventDataDir),
 		event_listener.WithEscrowQuerier(event_listener.NewChainEscrowQuerier(recorder)),
+		event_listener.WithFollower(follower),
 	}
 	if chainOracle != nil {
 		o := chainOracle

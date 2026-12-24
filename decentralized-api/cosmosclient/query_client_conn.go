@@ -2,6 +2,7 @@ package cosmosclient
 
 import (
 	"context"
+	"decentralized-api/internal/chainstream"
 	"decentralized-api/observability"
 	"fmt"
 	"strings"
@@ -18,6 +19,7 @@ import (
 
 type observedQueryClientConn struct {
 	client.Context
+	follower *chainstream.Follower
 }
 
 func newObservedQueryClientConn(ctx client.Context) observedQueryClientConn {
@@ -49,7 +51,7 @@ func (c observedQueryClientConn) Invoke(ctx context.Context, method string, args
 		// SDK client.Context's ABCI path discards the Invoke context and uses
 		// context.Background(). Bind this invocation's context to the RPC so
 		// cancellation and deadlines reach the actual HTTP request.
-		callContext = callContext.WithClient(contextQueryRPC{CometRPC: node, ctx: queryCtx})
+		callContext = callContext.WithClient(contextQueryRPC{CometRPC: node, ctx: queryCtx, follower: c.follower})
 	}
 	err = callContext.Invoke(queryCtx, method, args, reply, opts...)
 	if err != nil {
@@ -60,7 +62,8 @@ func (c observedQueryClientConn) Invoke(ctx context.Context, method string, args
 
 type contextQueryRPC struct {
 	client.CometRPC
-	ctx context.Context
+	ctx      context.Context
+	follower *chainstream.Follower
 }
 
 func (c contextQueryRPC) ABCIQuery(_ context.Context, path string, data cmtbytes.HexBytes) (*coretypes.ResultABCIQuery, error) {
@@ -68,7 +71,18 @@ func (c contextQueryRPC) ABCIQuery(_ context.Context, path string, data cmtbytes
 }
 
 func (c contextQueryRPC) ABCIQueryWithOptions(_ context.Context, path string, data cmtbytes.HexBytes, opts rpcclient.ABCIQueryOptions) (*coretypes.ResultABCIQuery, error) {
-	return c.CometRPC.ABCIQueryWithOptions(c.ctx, path, data, opts)
+	if c.follower == nil || opts.Height != 0 {
+		return c.CometRPC.ABCIQueryWithOptions(c.ctx, path, data, opts)
+	}
+	kept, asOf, hit := c.follower.Lookup(path, data)
+	if hit {
+		return &coretypes.ResultABCIQuery{Response: kept}, nil
+	}
+	result, err := c.CometRPC.ABCIQueryWithOptions(c.ctx, path, data, opts)
+	if err == nil {
+		c.follower.Keep(path, data, result.Response, asOf)
+	}
+	return result, err
 }
 
 func (c observedQueryClientConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
