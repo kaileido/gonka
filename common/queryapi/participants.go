@@ -10,6 +10,7 @@ import (
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // allParticipantsRead shares one scan of every participant between all callers
@@ -21,7 +22,7 @@ import (
 // block height it was read at. While a new scan runs, callers get the previous
 // answer.
 //
-// A caller with no answer to reuse waits for the scan for 20 seconds, twice
+// A caller with no answer to reuse waits for the scan for MaxCallerWait, twice
 // what the scan takes on a healthy node, and is then told the chain is busy.
 // The scan goes on and its answer is there for the next caller.
 var allParticipantsRead = sharedReadConfig{
@@ -29,7 +30,7 @@ var allParticipantsRead = sharedReadConfig{
 	usable:     2 * participantsKeepMax,
 	retry:      5 * time.Second,
 	loadLimit:  2 * time.Minute,
-	callerWait: 20 * time.Second,
+	callerWait: MaxCallerWait,
 	slots:      1,
 	slotWait:   2 * time.Second,
 	maxWaiting: 1,
@@ -77,16 +78,21 @@ func (h *Handlers) GetParticipants(ctx echo.Context) error {
 	if err != nil {
 		return sharedReadError(ctx, err)
 	}
-	return ctx.JSON(http.StatusOK, resp)
+	return v1compat.Write(ctx, http.StatusOK, resp)
 }
 
 // scanParticipants reads every participant with its balance from the chain.
 func (h *Handlers) scanParticipants(ctx context.Context) (gen.ParticipantsResponse, error) {
+	return scanParticipantsFrom(ctx, h.chain)
+}
+
+// scanParticipantsFrom is scanParticipants over any chain client.
+func scanParticipantsFrom(ctx context.Context, c ChainClient) (gen.ParticipantsResponse, error) {
 	var participants []gen.ParticipantDto
 	var blockHeight int64
 	var nextKey []byte
 
-	qc := h.chain.InferenceQueryClient()
+	qc := c.InferenceQueryClient()
 	for {
 		// Over CometBFT RPC the client does not pass the context to the call,
 		// so the scan checks it itself before each page. Past the deadline it
@@ -129,19 +135,21 @@ func (h *Handlers) scanParticipants(ctx context.Context) (gen.ParticipantsRespon
 
 // See: decentralized-api/internal/server/public/get_participants_handler.go:72
 func (h *Handlers) GetParticipant(ctx echo.Context, address string) error {
-	resp, err := h.chain.InferenceQueryClient().AccountByAddress(
-		ctx.Request().Context(),
-		&inferencetypes.QueryAccountByAddressRequest{Address: address},
-	)
+	account, err := buildParticipant(ctx.Request().Context(), h.chain, address)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, account)
+}
+
+// buildParticipant reads the account of address; its errors are HTTP errors.
+func buildParticipant(ctx context.Context, c ChainClient, address string) (gen.AccountDto, error) {
+	resp, err := c.InferenceQueryClient().AccountByAddress(ctx, &inferencetypes.QueryAccountByAddressRequest{Address: address})
+	if err != nil {
+		return gen.AccountDto{}, grpcErrorToHTTP(err)
 	}
 	if resp == nil {
-		return echo.NewHTTPError(http.StatusNotFound, "Account not found")
+		return gen.AccountDto{}, echo.NewHTTPError(http.StatusNotFound, "Account not found")
 	}
-	return ctx.JSON(http.StatusOK, gen.AccountDto{
-		Pubkey:  resp.Pubkey,
-		Balance: resp.Balance,
-		Denom:   resp.Denom,
-	})
+	return gen.AccountDto{Pubkey: resp.Pubkey, Balance: resp.Balance, Denom: resp.Denom}, nil
 }

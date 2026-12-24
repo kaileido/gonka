@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"decentralized-api/apiconfig"
 	"decentralized-api/cosmosclient/tx_manager"
+	"decentralized-api/internal/chainstream"
 	"decentralized-api/internal/nats/client"
 	"decentralized-api/utils"
 	"errors"
@@ -19,7 +20,6 @@ import (
 	ctypes "github.com/cometbft/cometbft/rpc/core/types"
 	sdkclient "github.com/cosmos/cosmos-sdk/client"
 
-	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"github.com/cosmos/cosmos-sdk/codec"
 	codectypes "github.com/cosmos/cosmos-sdk/codec/types"
@@ -29,6 +29,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
 	"github.com/cosmos/cosmos-sdk/types/tx/signing"
+	upgradetypes "github.com/cosmos/cosmos-sdk/x/upgrade/types"
 	"github.com/golang/protobuf/proto"
 	"github.com/ignite/cli/v28/ignite/pkg/cosmosclient"
 	inferenceapi "github.com/productscience/inference/api/inference/inference"
@@ -44,6 +45,18 @@ type InferenceCosmosClient struct {
 	manager         tx_manager.TxManager
 	batchConsumer   *tx_manager.BatchConsumer
 	batchingEnabled bool
+	follower        *chainstream.Follower
+}
+
+// UseFollower lets follower answer unchanged upgrade and inference queries. Copies of the client made before the call do not get it.
+func (icc *InferenceCosmosClient) UseFollower(follower *chainstream.Follower) {
+	icc.follower = follower
+}
+
+func (icc *InferenceCosmosClient) followedQueryClientConn() observedQueryClientConn {
+	conn := newObservedQueryClientConn(icc.manager.GetClientContext())
+	conn.follower = icc.follower
+	return conn
 }
 
 func NewInferenceCosmosClientWithRetry(
@@ -583,11 +596,11 @@ func (icc *InferenceCosmosClient) GetPartialUpgrades() (*inferencetypes.QueryAll
 }
 
 func (icc *InferenceCosmosClient) NewUpgradeQueryClient() upgradetypes.QueryClient {
-	return upgradetypes.NewQueryClient(newObservedQueryClientConn(icc.manager.GetClientContext()))
+	return upgradetypes.NewQueryClient(icc.followedQueryClientConn())
 }
 
 func (icc *InferenceCosmosClient) NewInferenceQueryClient() inferencetypes.QueryClient {
-	return inferencetypes.NewQueryClient(newObservedQueryClientConn(icc.manager.GetClientContext()))
+	return inferencetypes.NewQueryClient(icc.followedQueryClientConn())
 }
 
 func (icc *InferenceCosmosClient) NewCometQueryClient() cmtservice.ServiceClient {

@@ -8,24 +8,32 @@ import (
 	"github.com/labstack/echo/v4"
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 
-	"common/chain"
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // Ported from decentralized-api/internal/server/public/get_models_handler.go:10
 func (h *Handlers) GetModels(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
+	response, err := buildModels(ctx.Request().Context(), h.chain, time.Now())
+	if err != nil {
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+// buildModels lists the models of the current epoch group; created is the time every entry reports.
+func buildModels(reqCtx context.Context, c ChainClient, created time.Time) (gen.ModelsListResponse, error) {
+	qc := c.InferenceQueryClient()
 
 	// Get the current epoch group to find out which models are active.
 	currentEpoch, err := qc.CurrentEpochGroupData(reqCtx, &inferencetypes.QueryCurrentEpochGroupDataRequest{})
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return gen.ModelsListResponse{}, grpcErrorToHTTP(err)
 	}
 
 	parentEpochData := currentEpoch.GetEpochGroupData()
 	models := make([]gen.ModelDescriptor, 0, len(parentEpochData.SubGroupModels))
-	createdAt := time.Now().Unix()
+	createdAt := created.Unix()
 
 	// Iterate over the subgroup models to get the snapshot for each one.
 	for _, modelId := range parentEpochData.SubGroupModels {
@@ -60,25 +68,27 @@ func (h *Handlers) GetModels(ctx echo.Context) error {
 		}
 	}
 
-	return ctx.JSON(http.StatusOK, gen.ModelsListResponse{
+	return gen.ModelsListResponse{
 		Object: "list",
 		Data:   models,
-	})
+	}, nil
 }
 
 // Ported from decentralized-api/internal/server/public/get_models_handler.go:45
 func (h *Handlers) GetGovernanceModels(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
-
-	modelsResponse, err := qc.ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
+	response, err := buildGovernanceModels(ctx.Request().Context(), h.chain)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
 	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
 
-	return ctx.JSON(http.StatusOK, governanceModelsResponse{
-		Models: modelsResponse.Model,
-	})
+func buildGovernanceModels(reqCtx context.Context, c ChainClient) (governanceModelsResponse, error) {
+	modelsResponse, err := c.InferenceQueryClient().ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
+	if err != nil {
+		return governanceModelsResponse{}, grpcErrorToHTTP(err)
+	}
+	return governanceModelsResponse{Models: modelsResponse.Model}, nil
 }
 
 // Ported from decentralized-api/internal/server/public/get_models_handler.go:62
@@ -86,29 +96,38 @@ func (h *Handlers) GetGovernanceModels(ctx echo.Context) error {
 // GetGovernanceModelsLegacy is a temporary compatibility endpoint.
 // It mirrors governance models but preserves the legacy chain-gateway field name: "model".
 func (h *Handlers) GetGovernanceModelsLegacy(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
-
-	modelsResponse, err := qc.ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
+	response, err := buildGovernanceModelsLegacy(ctx.Request().Context(), h.chain)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
 	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
 
-	return ctx.JSON(http.StatusOK, map[string]any{
-		"model": modelsResponse.Model,
-	})
+func buildGovernanceModelsLegacy(reqCtx context.Context, c ChainClient) (map[string]any, error) {
+	modelsResponse, err := c.InferenceQueryClient().ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
+	if err != nil {
+		return nil, grpcErrorToHTTP(err)
+	}
+	return map[string]any{"model": modelsResponse.Model}, nil
 }
 
 // Ported from decentralized-api/internal/server/public/get_pricing_handler.go:14
 func (h *Handlers) GetPricing(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
+	response, err := buildPricing(ctx.Request().Context(), h.chain)
+	if err != nil {
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+func buildPricing(reqCtx context.Context, c ChainClient) (gen.PricingDto, error) {
+	qc := c.InferenceQueryClient()
 
 	// FIXME: handle epoch 0, there's a default price specifically for that,
 	// but at the moment you just return 0 (since when epoch == 0 you get empty struct from CurrentEpochGroupData)
 	response, err := qc.CurrentEpochGroupData(reqCtx, &inferencetypes.QueryCurrentEpochGroupDataRequest{})
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return gen.PricingDto{}, grpcErrorToHTTP(err)
 	}
 
 	unitOfComputePrice := response.EpochGroupData.UnitOfComputePrice
@@ -136,102 +155,8 @@ func (h *Handlers) GetPricing(ctx echo.Context) error {
 		}
 	}
 
-	return ctx.JSON(http.StatusOK, gen.PricingDto{
+	return gen.PricingDto{
 		UnitOfComputePrice: uint64(unitOfComputePrice),
 		Models:             models,
-	})
-}
-
-// Ported from decentralized-api/internal/server/public/get_pricing_handler.go:56
-// Change: Utilization per model is not populated — original derived it from a stats-storage
-// service (statsStorage.GetModelStatsByTime) that is not available in this package.
-// Capacity is populated via GetAllModelCapacities when dynamic pricing is enabled.
-func (h *Handlers) GetGovernancePricing(ctx echo.Context) error {
-	qc := h.chain.InferenceQueryClient()
-	reqCtx := ctx.Request().Context()
-
-	// Get the unit of compute price from the latest epoch data, as this is always the most current price.
-	response, err := qc.CurrentEpochGroupData(reqCtx, &inferencetypes.QueryCurrentEpochGroupDataRequest{})
-	if err != nil {
-		// In case of an error (e.g., first epoch), we might not have a price yet.
-		return grpcErrorToHTTP(err)
-	}
-	unitOfComputePrice := response.EpochGroupData.UnitOfComputePrice
-
-	// Get all governance models to calculate their pricing.
-	modelsResponse, err := qc.ModelsAll(reqCtx, &inferencetypes.QueryModelsAllRequest{})
-	if err != nil {
-		return grpcErrorToHTTP(err)
-	}
-
-	// Check if dynamic pricing is enabled by querying per-token prices from the chain.
-	dynamicPricingEnabled, dynamicPrices := getChainDynamicPrices(reqCtx, qc)
-
-	// Load per-model capacities when dynamic pricing is enabled.
-	var capacities map[string]int
-	if dynamicPricingEnabled {
-		capacities = getChainModelCapacities(reqCtx, qc)
-	}
-
-	models := make([]gen.ModelPriceDto, len(modelsResponse.Model))
-	for i, m := range modelsResponse.Model {
-		// Legacy price calculation.
-		legacyPricePerToken := m.UnitsOfComputePerToken * uint64(unitOfComputePrice)
-
-		modelDto := gen.ModelPriceDto{
-			Id:                     m.Id,
-			UnitsOfComputePerToken: m.UnitsOfComputePerToken,
-			PricePerToken:          legacyPricePerToken,
-		}
-
-		// Override with dynamic price and attach capacity if available.
-		// TODO: Note: Utilization is not populated — it required a stats-storage dependency
-		// (statsStorage.GetModelStatsByTime) that is not available in this package.
-		if dynamicPricingEnabled {
-			if dynamicPrice, exists := dynamicPrices[m.Id]; exists {
-				modelDto.PricePerToken = dynamicPrice
-			}
-			if capacity, exists := capacities[m.Id]; exists {
-				modelDto.Capacity = &capacity
-			}
-		}
-
-		models[i] = modelDto
-	}
-
-	return ctx.JSON(http.StatusOK, gen.PricingDto{
-		UnitOfComputePrice:    uint64(unitOfComputePrice),
-		Models:                models,
-		DynamicPricingEnabled: dynamicPricingEnabled,
-	})
-}
-
-// getChainDynamicPrices queries per-token model prices from the chain KV store.
-// Returns (enabled=true, prices) when the chain has dynamic prices configured,
-// or (enabled=false, nil) if no dynamic prices exist or the query fails.
-func getChainDynamicPrices(ctx context.Context, qc chain.InferenceClient) (bool, map[string]uint64) {
-	pricesResponse, err := qc.GetAllModelPerTokenPrices(ctx, &inferencetypes.QueryGetAllModelPerTokenPricesRequest{})
-	if err != nil || len(pricesResponse.ModelPrices) == 0 {
-		return false, nil
-	}
-
-	modelPrices := make(map[string]uint64, len(pricesResponse.ModelPrices))
-	for _, mp := range pricesResponse.ModelPrices {
-		modelPrices[mp.ModelId] = mp.Price
-	}
-	return true, modelPrices
-}
-
-// getChainModelCapacities queries per-model capacity values from the chain.
-// Returns an empty map if the query fails or returns no data.
-func getChainModelCapacities(ctx context.Context, qc chain.InferenceClient) map[string]int {
-	resp, err := qc.GetAllModelCapacities(ctx, &inferencetypes.QueryGetAllModelCapacitiesRequest{})
-	if err != nil || len(resp.ModelCapacities) == 0 {
-		return map[string]int{}
-	}
-	result := make(map[string]int, len(resp.ModelCapacities))
-	for _, mc := range resp.ModelCapacities {
-		result[mc.ModelId] = int(mc.Capacity)
-	}
-	return result
+	}, nil
 }

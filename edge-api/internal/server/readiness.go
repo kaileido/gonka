@@ -31,6 +31,8 @@ const (
 type readiness struct {
 	// probe asks the chain; injectable so tests can shape its timing.
 	probe func(ctx context.Context) error
+	// now times the probe deadline and the age of the cached answer.
+	now func() time.Time
 
 	// drainMu makes the final readiness response linearizable with BeginDrain:
 	// after BeginDrain returns, no concurrent handler can still publish 200.
@@ -46,8 +48,8 @@ type readiness struct {
 	lastErr   error
 }
 
-func newReadiness(chainClient *chain.Client) *readiness {
-	r := &readiness{}
+func newReadiness(chainClient *chain.Client, now func() time.Time) *readiness {
+	r := &readiness{now: now}
 	r.probe = func(ctx context.Context) error {
 		_, err := chainClient.CometServiceClient().GetNodeInfo(
 			ctx,
@@ -73,7 +75,7 @@ func (r *readiness) isDraining() bool {
 	return r.draining
 }
 
-func (r *readiness) check() error {
+func (r *readiness) check(ctx context.Context) error {
 	if err, ok := r.cached(); ok {
 		return err
 	}
@@ -86,17 +88,14 @@ func (r *readiness) check() error {
 		return err
 	}
 
-	// The probe runs on its own context, never the request's. The answer is
-	// about the chain, not about the caller's patience: a health checker that
-	// gives up and closes the connection would otherwise cancel the probe and
-	// cache the cancellation as "chain unreachable" for every check that
-	// follows in the next TTL.
-	probeCtx, cancel := context.WithTimeout(context.Background(), readinessTimeout)
+	// The probe keeps the request's values (the node-read counter) but not its cancellation:
+	// a health checker that hangs up must not cache "chain unreachable" for the next TTL.
+	probeCtx, cancel := context.WithDeadline(context.WithoutCancel(ctx), r.now().Add(readinessTimeout))
 	defer cancel()
 	err := r.probe(probeCtx)
 
 	r.mu.Lock()
-	r.checkedAt = time.Now()
+	r.checkedAt = r.now()
 	r.lastErr = err
 	r.mu.Unlock()
 	return err
@@ -105,7 +104,8 @@ func (r *readiness) check() error {
 func (r *readiness) cached() (error, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.checkedAt.IsZero() || time.Since(r.checkedAt) >= readinessCacheTTL {
+	now := r.now()
+	if r.checkedAt.IsZero() || now.Sub(r.checkedAt) >= readinessCacheTTL {
 		return nil, false
 	}
 	return r.lastErr, true
@@ -116,7 +116,7 @@ func (r *readiness) handler(c echo.Context) error {
 	if r.isDraining() {
 		return drainingResponse(c)
 	}
-	err := r.check()
+	err := r.check(c.Request().Context())
 	// BeginDrain can race a probe already in progress. Drain is a latch, so its
 	// newer answer must win even if that older chain probe eventually succeeds.
 	// Hold the read lock through response publication: either this 200 completes

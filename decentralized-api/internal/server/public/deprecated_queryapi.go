@@ -4,9 +4,11 @@ import (
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"github.com/labstack/echo/v4"
 	blstypes "github.com/productscience/inference/x/bls/types"
+	"github.com/productscience/inference/x/inference/types"
 	restrictionstypes "github.com/productscience/inference/x/restrictions/types"
 
 	"common/chain"
+	"common/logging"
 	"common/queryapi"
 	"common/queryapi/gen"
 	"decentralized-api/cosmosclient"
@@ -162,17 +164,34 @@ func (d deprecatedQueryAPI) GetVersions(ctx echo.Context) error {
 
 var _ gen.ServerInterface = deprecatedQueryAPI{}
 
-// mountDeprecatedQueryAPIRoutes re-publishes Tier A (and optional verify/debug)
-// read routes on dapi for old proxies that still forward /v1/* here. Responses
-// are served by common/queryapi and marked Deprecation: true.
+// mountDeprecatedQueryAPIRoutes re-publishes the Tier A /v1 reads for old proxies, marked Deprecation: true, from edge-api when api.edge_api_url is set (which also publishes its /v2 routes) and from common/queryapi in-process otherwise.
 func (s *Server) mountDeprecatedQueryAPIRoutes(e *echo.Echo) {
-	handlers := deprecatedQueryAPI{inner: queryapi.NewHandlers(recorderChainClient{recorder: s.recorder})}
-	gen.RegisterHandlers(gatedRouter{Echo: e, gate: gateMiddleware(s.chainReadGate)}, handlers)
+	if edgeProxy := s.newConfiguredEdgeAPIProxy(); edgeProxy != nil {
+		gen.RegisterHandlers(e, deprecatedQueryAPI{inner: edgeAPIForwarder{proxy: edgeProxy}})
+		mountEdgeAPIV2Routes(e, edgeProxy)
+	} else {
+		handlers := deprecatedQueryAPI{inner: queryapi.NewHandlers(recorderChainClient{recorder: s.recorder})}
+		gen.RegisterHandlers(gatedRouter{Echo: e, gate: gateMiddleware(s.chainReadGate)}, handlers)
+	}
 
 	// Not part of edge-api Tier A, but still required by legacy bridge/clients
 	// that call dapi directly.
 	e.GET("/v1/bridge/block/latest", deprecatedHandler(s.getLatestBridgeBlock))
 	e.GET("/v1/supply/total", deprecatedHandler(s.getTotalSupply), gateMiddleware(s.chainReadGate))
+}
+
+// newConfiguredEdgeAPIProxy returns the proxy for api.edge_api_url, or nil when it is empty or unusable.
+func (s *Server) newConfiguredEdgeAPIProxy() *edgeAPIProxy {
+	baseURL := s.configManager.GetApiConfig().EdgeApiUrl
+	if baseURL == "" {
+		return nil
+	}
+	edgeProxy, err := newEdgeAPIProxy(baseURL, s.edgeAPINow)
+	if err != nil {
+		logging.Error("edge-api proxy disabled, serving in-process", types.Server, "error", err)
+		return nil
+	}
+	return edgeProxy
 }
 
 func deprecatedHandler(next echo.HandlerFunc) echo.HandlerFunc {

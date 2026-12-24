@@ -1,6 +1,7 @@
 package queryapi
 
 import (
+	"context"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 )
 
 // decompressG1To128 converts a 48-byte compressed G1 point into a 128-byte
@@ -59,12 +61,17 @@ func decompressG2To256(key []byte) ([]byte, error) {
 
 // See: decentralized-api/internal/server/public/bls_handlers.go:17
 func (h *Handlers) GetBLSEpoch(ctx echo.Context, id uint64) error {
-	res, err := h.chain.BLSQueryClient().EpochBLSData(
-		ctx.Request().Context(),
-		&blstypes.QueryEpochBLSDataRequest{EpochId: id},
-	)
+	response, err := buildBLSEpoch(ctx.Request().Context(), h.chain, id)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS epoch data: "+err.Error())
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+func buildBLSEpoch(reqCtx context.Context, c ChainClient, id uint64) (gen.BLSEpochResponse, error) {
+	res, err := c.BLSQueryClient().EpochBLSData(reqCtx, &blstypes.QueryEpochBLSDataRequest{EpochId: id})
+	if err != nil {
+		return gen.BLSEpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS epoch data: "+err.Error()).SetInternal(err)
 	}
 
 	var uncompressedG2 []byte
@@ -79,15 +86,15 @@ func (h *Handlers) GetBLSEpoch(ctx echo.Context, id uint64) error {
 
 	// Integers as JSON numbers, enums as names (not protojson string ints,
 	// and not encoding/json enum ints).
-	epochData, err := protoToAPIJSON(&res.EpochData)
+	epochData, err := v1compat.ProtoAPI(&res.EpochData)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS epoch data: "+err.Error())
+		return gen.BLSEpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS epoch data: "+err.Error())
 	}
-	return ctx.JSON(http.StatusOK, gen.BLSEpochResponse{
+	return gen.BLSEpochResponse{
 		EpochData:                          epochData,
 		GroupPublicKeyUncompressed256:      uncompressedG2,
 		ValidationSignatureUncompressed128: uncompressedValSig,
-	})
+	}, nil
 }
 
 // See: decentralized-api/internal/server/public/bls_handlers.go:17
@@ -103,17 +110,35 @@ func (h *Handlers) GetBLSSignature(ctx echo.Context, requestId string) error {
 	if err != nil {
 		return echo.NewHTTPError(http.StatusBadRequest, "Invalid request ID format (must be hex-encoded)")
 	}
+	signature, err := buildBLSSignature(ctx.Request().Context(), h.chain, requestIDBytes)
+	if err != nil {
+		return err
+	}
+	if !signature.found {
+		// Match 0.2.14 wire shape (omitempty on gen.BLSSignatureResponse would emit {}).
+		return v1compat.Write(ctx, http.StatusOK, map[string]any{"signing_request": nil})
+	}
+	return v1compat.Write(ctx, http.StatusOK, map[string]any{
+		"signing_request":            signature.request,
+		"uncompressed_signature_128": signature.uncompressed,
+	})
+}
 
-	res, err := h.chain.BLSQueryClient().SigningStatus(
-		ctx.Request().Context(),
-		&blstypes.QuerySigningStatusRequest{RequestId: requestIDBytes},
-	)
+// blsSignature is what a signing request lookup found: nothing, or the request and, once it completed, its uncompressed signature.
+type blsSignature struct {
+	found        bool
+	request      gen.RawProtoJson
+	uncompressed []byte
+}
+
+// buildBLSSignature reads the signing request requestID; its errors are HTTP errors.
+func buildBLSSignature(ctx context.Context, c ChainClient, requestID []byte) (blsSignature, error) {
+	res, err := c.BLSQueryClient().SigningStatus(ctx, &blstypes.QuerySigningStatusRequest{RequestId: requestID})
 	if err != nil {
 		if status.Code(err) == codes.NotFound {
-			// Match 0.2.14 wire shape (omitempty on gen.BLSSignatureResponse would emit {}).
-			return ctx.JSON(http.StatusOK, map[string]any{"signing_request": nil})
+			return blsSignature{}, nil
 		}
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS signature data: "+err.Error())
+		return blsSignature{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to query BLS signature data: "+err.Error())
 	}
 
 	var uncompressedSig []byte
@@ -124,12 +149,9 @@ func (h *Handlers) GetBLSSignature(ctx echo.Context, requestId string) error {
 		}
 	}
 
-	sigReq, err := protoToAPIJSON(&res.SigningRequest)
+	sigReq, err := v1compat.ProtoAPI(&res.SigningRequest)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS signing request: "+err.Error())
+		return blsSignature{}, echo.NewHTTPError(http.StatusInternalServerError, "Failed to encode BLS signing request: "+err.Error())
 	}
-	return ctx.JSON(http.StatusOK, map[string]any{
-		"signing_request":            sigReq,
-		"uncompressed_signature_128": uncompressedSig,
-	})
+	return blsSignature{found: true, request: sigReq, uncompressed: uncompressedSig}, nil
 }

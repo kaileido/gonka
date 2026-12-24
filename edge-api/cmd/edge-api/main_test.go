@@ -136,3 +136,80 @@ func TestAwaitDrainAnnouncement_ZeroWindowReturnsImmediately(t *testing.T) {
 	assert.Nil(t, sig)
 	assert.Less(t, time.Since(start), time.Second)
 }
+
+// Test flow:
+//  1. Load the config with the commit source unset, then set to each supported value with padding, then to values that are not supported.
+//  2. Expect comet-ws by default, the supported values kept, and an error that names the variable for any other value.
+func TestLoadConfig_CommitSource(t *testing.T) {
+	t.Setenv(envChainGRPCURL, "node:9090")
+
+	cfg, err := loadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "comet-ws", cfg.CommitSource)
+
+	t.Setenv(envReaddURL, "http://readd:26680")
+	for _, supported := range []string{"comet-ws", "readd", "none"} {
+		t.Setenv(envCommitSource, " "+supported+" ")
+		cfg, err = loadConfig()
+		require.NoError(t, err)
+		assert.Equal(t, supported, cfg.CommitSource)
+	}
+
+	for _, unsupported := range []string{"comet", "NONE"} {
+		t.Setenv(envCommitSource, unsupported)
+		_, err = loadConfig()
+		require.Error(t, err, unsupported)
+		assert.Contains(t, err.Error(), envCommitSource)
+	}
+}
+
+// Test flow:
+//  1. Start the commit events with the source set to none.
+//  2. Expect no channel and no error, so the server keeps reading the chain per request.
+func TestStartCommitEvents_NoneStartsNothing(t *testing.T) {
+	events, err := startCommitEvents(t.Context(), config{CommitSource: commitSourceNone})
+
+	require.NoError(t, err)
+	assert.Nil(t, events)
+}
+
+// Test flow:
+//  1. Load the config with the readd source and no READD_URL, then with a padded URL.
+//  2. Expect an error that names READD_URL for the first and the trimmed URL for the second.
+func TestLoadConfig_ReaddNeedsItsURL(t *testing.T) {
+	t.Setenv(envChainGRPCURL, "node:9090")
+	t.Setenv(envCommitSource, "readd")
+
+	_, err := loadConfig()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), envReaddURL)
+
+	t.Setenv(envReaddURL, " http://readd:26680 ")
+	cfg, err := loadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "http://readd:26680", cfg.ReaddURL)
+}
+
+// Test flow:
+//  1. Load the config with the shadow rate unset, at both ends of its range, and with values outside it or not numbers.
+//  2. Expect the default of one percent when unset, the two bounds accepted, and an error that names the variable for the others.
+func TestLoadConfig_ShadowRate(t *testing.T) {
+	t.Setenv(envChainGRPCURL, "node:9090")
+
+	cfg, err := loadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, defaultShadowRate, cfg.ShadowRate)
+
+	for raw, want := range map[string]float64{"0": 0, "1": 1, " 0.25 ": 0.25} {
+		t.Setenv(envShadowRate, raw)
+		cfg, err = loadConfig()
+		require.NoError(t, err, raw)
+		assert.Equal(t, want, cfg.ShadowRate, raw)
+	}
+	for _, invalid := range []string{"-0.1", "1.01", "NaN", "often"} {
+		t.Setenv(envShadowRate, invalid)
+		_, err = loadConfig()
+		require.Error(t, err, invalid)
+		assert.Contains(t, err.Error(), envShadowRate)
+	}
+}

@@ -61,6 +61,24 @@ EDGE_API_OPTIONAL_ROUTE_PATHS_DEFAULT='
 /v1/debug/pubkey-to-addr/{pubkey}
 /v1/debug/verify/{height}
 '
+# Public /v2 routes served by edge-api (published when EDGE_API_SERVICE_NAME is set), besides /v2/events below.
+# /v2/participants/{address} stays dapi's and /v2/poc/batches is not published.
+EDGE_API_V2_ROUTE_PATHS_DEFAULT='
+/v2/status
+/v2/versions
+/v2/epochs/current
+/v2/epochs/{epoch}/participants
+/v2/participants
+/v2/models
+/v2/pricing
+/v2/governance/models
+/v2/restrictions
+/v2/restrictions/exemptions
+/v2/restrictions/exemptions/{id}/usage/{account}
+/v2/bridge/addresses
+/v2/bls/epochs/{id}
+/v2/bls/signatures/{id}
+'
 if [ -z "${EDGE_API_ROUTE_PATHS:-}" ]; then
     EDGE_API_ROUTE_PATHS=$EDGE_API_ROUTE_PATHS_DEFAULT
 fi
@@ -703,6 +721,7 @@ EXEMPT_CONN_LIMIT=${EXEMPT_CONN_LIMIT:-300}
 CHAIN_RPC_CONN_LIMIT=${CHAIN_RPC_CONN_LIMIT:-20}
 CHAIN_API_CONN_LIMIT=${CHAIN_API_CONN_LIMIT:-20}
 CHAIN_GRPC_CONN_LIMIT=${CHAIN_GRPC_CONN_LIMIT:-20}
+EDGE_API_EVENTS_CONN_LIMIT=${EDGE_API_EVENTS_CONN_LIMIT:-4}
 
 # Define Zones (Always available to prevent template errors)
 export LIMIT_CONN_ZONE_GLOBAL="limit_conn_zone \$\$whitelist_limit_key zone=conn_global:10m;"
@@ -712,6 +731,7 @@ export LIMIT_CONN_ZONE_EXEMPT="limit_conn_zone \$\$whitelist_limit_key zone=conn
 export LIMIT_CONN_ZONE_CHAIN_RPC="limit_conn_zone \$\$whitelist_limit_key zone=conn_rpc:10m;"
 export LIMIT_CONN_ZONE_CHAIN_API="limit_conn_zone \$\$whitelist_limit_key zone=conn_chain_api:10m;"
 export LIMIT_CONN_ZONE_CHAIN_GRPC="limit_conn_zone \$\$whitelist_limit_key zone=conn_grpc:10m;"
+export LIMIT_CONN_ZONE_EDGE_API_EVENTS="limit_conn_zone \$\$whitelist_limit_key zone=conn_edge_api_events:10m;"
 
 # Define Rules (Conditional)
 if [ "$ENABLE_CONN_LIMITS" = "true" ]; then
@@ -721,6 +741,7 @@ if [ "$ENABLE_CONN_LIMITS" = "true" ]; then
     export LIMIT_CONN_RULE_CHAIN_RPC="limit_conn conn_rpc ${CHAIN_RPC_CONN_LIMIT};"
     export LIMIT_CONN_RULE_CHAIN_API="limit_conn conn_chain_api ${CHAIN_API_CONN_LIMIT};"
     export LIMIT_CONN_RULE_CHAIN_GRPC="limit_conn conn_grpc ${CHAIN_GRPC_CONN_LIMIT};"
+    export LIMIT_CONN_RULE_EDGE_API_EVENTS="limit_conn conn_edge_api_events ${EDGE_API_EVENTS_CONN_LIMIT};"
     echo "Concurrency Limits: Enabled"
 else
     # Disabled - Empty strings result in no directive in Nginx
@@ -730,6 +751,7 @@ else
     export LIMIT_CONN_RULE_CHAIN_RPC=""
     export LIMIT_CONN_RULE_CHAIN_API=""
     export LIMIT_CONN_RULE_CHAIN_GRPC=""
+    export LIMIT_CONN_RULE_EDGE_API_EVENTS=""
     echo "Concurrency Limits: Disabled"
 fi
 
@@ -1209,6 +1231,46 @@ append_edge_api_route_locations() {
     done
 }
 
+# /v2/events is a long-lived server-sent event stream: no buffering, and a read
+# timeout above the 15 second heartbeat edge-api sends on an idle stream.
+append_edge_api_events_location() {
+    if [ -z "${EDGE_API_SERVICE_NAME}" ]; then
+        return
+    fi
+    for blocked_route in $GONKA_API_BLOCKED_ROUTES; do
+        if [ "$(echo "$blocked_route" | sed 's|^/||')" = "events" ]; then
+            return
+        fi
+    done
+
+    API_VERSION_LOCATIONS="${API_VERSION_LOCATIONS}
+        # edge-api server-sent events
+        location = /v2/events {
+            set \$limit_zone_name \"GNKAPI\";
+            ${LIMIT_REQ_RULE_GONKA_API}
+            ${LIMIT_CONN_RULE_GONKA_API}
+            ${LIMIT_CONN_RULE_EDGE_API_EVENTS}
+            proxy_pass http://edge_api_backend;
+            proxy_http_version 1.1;
+            proxy_set_header Connection \"\";
+            proxy_set_header Host \$\$host;
+            proxy_set_header X-Real-IP \$\$remote_addr;
+            proxy_set_header X-Forwarded-For \$\$proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto \$\$scheme;
+            proxy_set_header Authorization \$\$http_authorization;
+
+            ${CORS_CONFIG}
+
+            proxy_buffering off;
+            proxy_request_buffering off;
+            gzip off;
+            proxy_connect_timeout ${GONKA_API_CONNECT_TIMEOUT}s;
+            proxy_send_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;
+            proxy_read_timeout ${GONKA_API_TRANSFER_TIMEOUT}s;
+        }
+    "
+}
+
 # --------------------------------------------------------------------------------
 # Generate Blocked Routes Configuration
 # --------------------------------------------------------------------------------
@@ -1221,6 +1283,8 @@ BLOCKED_ROUTES_CONFIG=""
 EXEMPT_ROUTES_CONFIG=""
 
 append_edge_api_route_locations "$EDGE_API_ROUTE_PATHS"
+append_edge_api_route_locations "$EDGE_API_V2_ROUTE_PATHS_DEFAULT"
+append_edge_api_events_location
 if [ "${EDGE_API_EXPOSE_OPTIONAL_ROUTES}" = "true" ]; then
     OPTIONAL_EDGE_API_TO_APPEND=""
     set -f
@@ -1370,7 +1434,7 @@ ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_REQ_ZONE_CHAIN_RPC,\$LIMIT_REQ_ZONE_CHAI
 
 # Group 5b: Concurrency Zones and Rules
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_GLOBAL,\$LIMIT_CONN_ZONE_GONKA_API,\$LIMIT_CONN_ZONE_EXEMPT"
-ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_CHAIN_RPC,\$LIMIT_CONN_ZONE_CHAIN_API,\$LIMIT_CONN_ZONE_CHAIN_GRPC"
+ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_ZONE_CHAIN_RPC,\$LIMIT_CONN_ZONE_CHAIN_API,\$LIMIT_CONN_ZONE_CHAIN_GRPC,\$LIMIT_CONN_ZONE_EDGE_API_EVENTS"
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_RULE_GLOBAL,\$LIMIT_CONN_RULE_GONKA_API,\$LIMIT_CONN_RULE_CHAIN_RPC"
 ENVSUBST_VARS="${ENVSUBST_VARS},\$LIMIT_CONN_RULE_CHAIN_API,\$LIMIT_CONN_RULE_CHAIN_GRPC"
 

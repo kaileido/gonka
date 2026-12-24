@@ -62,6 +62,7 @@ type SeedInfo struct {
 	Claimed    bool   `koanf:"claimed" json:"claimed"`
 }
 
+// ApiConfig holds the ports and callbacks of the API node's servers; EdgeApiUrl is the base URL of edge-api that the deprecated /v1 query routes proxy to, empty to serve them in-process.
 type ApiConfig struct {
 	Port                      int    `koanf:"port" json:"port"`
 	PoCCallbackUrl            string `koanf:"poc_callback_url" json:"poc_callback_url"`
@@ -74,6 +75,7 @@ type ApiConfig struct {
 	TestMode                  bool   `koanf:"test_mode" json:"test_mode"`
 	NodeManagerGrpcPort       int    `koanf:"node_manager_grpc_port" json:"node_manager_grpc_port"`
 	NodeManagerLockTTLSeconds int    `koanf:"node_manager_lock_ttl_seconds" json:"node_manager_lock_ttl_seconds"`
+	EdgeApiUrl                string `koanf:"edge_api_url" json:"edge_api_url"`
 	// MLNodeMetricsDisabled turns off the public /v1/mlnodes/metrics
 	// federation endpoint (env: DAPI_API__MLNODE_METRICS_DISABLED=true).
 	// Default (zero value) keeps it enabled.
@@ -85,6 +87,7 @@ type ApiConfig struct {
 
 type ChainNodeConfig struct {
 	Url              string `koanf:"url" json:"url"`
+	ReaddUrl         string `koanf:"readd_url" json:"readd_url"`
 	IsGenesis        bool   `koanf:"is_genesis" json:"is_genesis"`
 	SeedApiUrl       string `koanf:"seed_api_url" json:"seed_api_url"`
 	AccountPublicKey string `koanf:"account_public_key" json:"account_public_key"`

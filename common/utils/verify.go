@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/cosmos/cosmos-sdk/store/v2/rootmulti"
 	cryptotypes "github.com/cometbft/cometbft/proto/tendermint/crypto"
 	"github.com/cometbft/cometbft/rpc/client/http"
 	comettypes "github.com/cometbft/cometbft/types"
+	"github.com/cosmos/cosmos-sdk/store/v2/rootmulti"
 	ibctypes "github.com/cosmos/ibc-go/v11/modules/core/23-commitment/types"
 	ibccommitmentv2 "github.com/cosmos/ibc-go/v11/modules/core/23-commitment/types/v2"
 )
@@ -45,7 +45,11 @@ func VerifyBlockSignatures(address string, height int64) error {
 }
 
 func VerifyCommit(chainID string, commit *comettypes.Commit, height int64, validators []*comettypes.Validator) error {
-	valSet := comettypes.NewValidatorSet(validators)
+	// UpdateWithChangeSet returns the errors NewValidatorSet panics on: duplicates, non-positive powers and a power or total over MaxTotalVotingPower.
+	valSet := &comettypes.ValidatorSet{}
+	if err := valSet.UpdateWithChangeSet(validators); err != nil {
+		return fmt.Errorf("invalid validator set: %w", err)
+	}
 	if err := valSet.VerifyCommit(chainID, commit.BlockID, height-1, commit); err != nil {
 		return fmt.Errorf("invalid commit signatures")
 	}

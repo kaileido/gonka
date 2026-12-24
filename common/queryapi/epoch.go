@@ -3,14 +3,11 @@ package queryapi
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
-	cryptotypes "github.com/cometbft/cometbft/proto/tendermint/crypto"
-	comettypes "github.com/cometbft/cometbft/types"
 	"github.com/cosmos/cosmos-sdk/client/grpc/cmtservice"
 	"github.com/golang/protobuf/proto"
 	"github.com/labstack/echo/v4"
@@ -20,6 +17,7 @@ import (
 	"common/logging"
 	"common/observability"
 	"common/queryapi/gen"
+	"common/queryapi/v1compat"
 	"common/utils"
 )
 
@@ -28,16 +26,22 @@ func (h *Handlers) GetEpoch(ctx echo.Context, epoch string) error {
 	if epoch != "latest" {
 		return echo.NewHTTPError(http.StatusBadRequest, "Only getting info for current epoch is supported at the moment")
 	}
-	epochInfo, err := h.chain.InferenceQueryClient().EpochInfo(
-		ctx.Request().Context(),
-		&inferencetypes.QueryEpochInfoRequest{},
-	)
+	response, err := buildEpochResponse(ctx.Request().Context(), h.chain)
 	if err != nil {
-		return grpcErrorToHTTP(err)
+		return err
+	}
+	return v1compat.Write(ctx, http.StatusOK, response)
+}
+
+// buildEpochResponse reads the epoch clock from c; its errors are already HTTP errors.
+func buildEpochResponse(ctx context.Context, c ChainClient) (gen.EpochResponse, error) {
+	epochInfo, err := c.InferenceQueryClient().EpochInfo(ctx, &inferencetypes.QueryEpochInfoRequest{})
+	if err != nil {
+		return gen.EpochResponse{}, grpcErrorToHTTP(err)
 	}
 
 	if epochInfo.Params.EpochParams == nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "epoch params missing")
+		return gen.EpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "epoch params missing")
 	}
 	epochContext := inferencetypes.NewEpochContext(epochInfo.LatestEpoch, *epochInfo.Params.EpochParams)
 	nextEpochContext := epochContext.NextEpochContext()
@@ -48,14 +52,14 @@ func (h *Handlers) GetEpoch(ctx echo.Context, epoch string) error {
 	// active_confirmation_poc_event is omitted when there is no active event.
 	var activeConfirmationPoc *gen.RawProtoJson
 	if epochInfo.ActiveConfirmationPocEvent != nil {
-		raw, err := protoToAPIJSON(epochInfo.ActiveConfirmationPocEvent)
+		raw, err := v1compat.ProtoAPI(epochInfo.ActiveConfirmationPocEvent)
 		if err != nil {
 			logging.Error("Failed to encode confirmation PoC event", inferencetypes.Server, "error", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, "failed to encode confirmation PoC event")
+			return gen.EpochResponse{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to encode confirmation PoC event")
 		}
 		activeConfirmationPoc = &raw
 	}
-	return ctx.JSON(http.StatusOK, gen.EpochResponse{
+	return gen.EpochResponse{
 		BlockHeight: gen.Int64(epochInfo.BlockHeight),
 		LatestEpoch: gen.LatestEpoch{
 			Index:               gen.Uint64(epochInfo.LatestEpoch.Index),
@@ -67,13 +71,13 @@ func (h *Handlers) GetEpoch(ctx echo.Context, epoch string) error {
 		EpochParams:                *epochInfo.Params.EpochParams,
 		IsConfirmationPocActive:    epochInfo.IsConfirmationPocActive,
 		ActiveConfirmationPocEvent: activeConfirmationPoc,
-	})
+	}, nil
 }
 
 // Ported from decentralized-api/internal/server/public/get_participants_handler.go:102
 // Changes:
 //   - Chain query uses CometServiceClient.ABCIQuery (gRPC) instead of the old Tendermint RPC helper.
-//   - Participant addresses are returned as bech32 consensus addresses instead of hex-uppercase.
+//   - Participant addresses are upper-case hex like dapi's, not bech32 (utils.ValidatorKeyToHexAddress).
 //   - The answer is shared between callers: for one block while the epoch can
 //     still change, for an hour once it is past; see sharedRead.
 func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) error {
@@ -97,7 +101,7 @@ func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) er
 		if err != nil {
 			return sharedReadError(ctx, err)
 		}
-		return ctx.JSON(http.StatusOK, answer.resp)
+		return v1compat.Write(ctx, http.StatusOK, answer.resp)
 	}
 
 	// A number is parsed without a chain query, and the parsed value is the
@@ -125,7 +129,7 @@ func (h *Handlers) GetEpochParticipants(ctx echo.Context, epochString string) er
 	if err != nil {
 		return sharedReadError(ctx, err)
 	}
-	return ctx.JSON(http.StatusOK, answer.resp)
+	return v1compat.Write(ctx, http.StatusOK, answer.resp)
 }
 
 // epochAnswer is what is stored for an epoch.
@@ -250,38 +254,80 @@ func getEpochFromParam(ctx context.Context, e string, qc chain.InferenceClient) 
 // excluded list. Such an answer is returned to the caller as before, but it
 // must not be kept as settled.
 func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen.ActiveParticipantWithProof, bool, error) {
+	core, err := loadEpochCore(ctx, h.chain, epoch, readLatestHeight)
+	if err != nil {
+		return nil, false, err
+	}
+	excluded, excludedLoaded := getExcludedParticipants(ctx, h.chain, epoch)
+	return core.response(excluded), core.complete() && excludedLoaded, nil
+}
+
+// readLatestHeight is the ABCI query height that means the node's latest state.
+const readLatestHeight int64 = 0
+
+// epochCore is the part of an epoch's answer that no exclusion changes: the stored participants, the proof, the block after their creation and the validators.
+type epochCore struct {
+	activeParticipants      inferencetypes.ActiveParticipants
+	addresses               []string
+	activeParticipantsBytes string
+	proofOps                *gen.RawProtoJson
+	validators              []gen.RawProtoJson
+	block                   *gen.RawProtoJson
+}
+
+// complete reports whether the block and the proof were both loaded; both are optional for the caller.
+func (c *epochCore) complete() bool { return c.block != nil && c.proofOps != nil }
+
+func (c *epochCore) response(excluded []gen.ExcludedParticipant) *gen.ActiveParticipantWithProof {
+	return &gen.ActiveParticipantWithProof{
+		ActiveParticipants:      c.activeParticipants,
+		Addresses:               c.addresses,
+		ActiveParticipantsBytes: c.activeParticipantsBytes,
+		ProofOps:                c.proofOps,
+		Validators:              c.validators,
+		Block:                   c.block,
+		ExcludedParticipants:    excluded,
+	}
+}
+
+// errEpochZero is what reading the participants of epoch 0 fails with: it has none.
+var errEpochZero = echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+
+// loadEpochCore reads the stored participants of epoch at queryHeight, the proof, the block after their creation and the validators.
+func loadEpochCore(ctx context.Context, c ChainClient, epoch uint64, queryHeight int64) (*epochCore, error) {
 	if epoch == 0 {
-		return nil, false, echo.NewHTTPError(http.StatusBadRequest, "Epoch enumeration starts with 1")
+		return nil, errEpochZero
 	}
 
 	// First query without proof to read CreatedAtBlockHeight from the value.
 	// A second query anchors the proof at that specific height so it verifies
 	// against the block+1 header rather than the latest state root.
-	valueCtx, valueOp := observability.Chain.StartStoreQuery(ctx, "inference", false, 0)
+	valueCtx, valueOp := observability.Chain.StartStoreQuery(ctx, "inference", false, queryHeight)
 	var valueErr error
 	defer valueOp.FinishErr(&valueErr)
 
-	valueResult, err := h.chain.CometServiceClient().ABCIQuery(valueCtx, &cmtservice.ABCIQueryRequest{
-		Path: "store/inference/key",
-		Data: inferencetypes.ActiveParticipantsFullKey(epoch),
+	valueResult, err := c.CometServiceClient().ABCIQuery(valueCtx, &cmtservice.ABCIQueryRequest{
+		Path:   "store/inference/key",
+		Data:   inferencetypes.ActiveParticipantsFullKey(epoch),
+		Height: queryHeight,
 	})
 	if err != nil {
 		valueErr = err
 		logging.Error("Failed to query active participants", inferencetypes.Participants, "error", err)
-		return nil, false, err
+		return nil, err
 	}
 	if valueResult.Code != 0 {
 		logging.Error("ABCI query failed", inferencetypes.Participants, "code", valueResult.Code, "log", valueResult.Log)
-		return nil, false, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
+		return nil, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
 	}
 	if len(valueResult.Value) == 0 {
-		return nil, false, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
+		return nil, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
 	}
 
 	var activeParticipants inferencetypes.ActiveParticipants
 	if err := proto.Unmarshal(valueResult.Value, &activeParticipants); err != nil {
 		logging.Error("Failed to unmarshal active participants", inferencetypes.Participants, "error", err)
-		return nil, false, err
+		return nil, err
 	}
 	logging.Debug("Active participants retrieved", inferencetypes.Participants,
 		"epoch", epoch,
@@ -294,7 +340,7 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	var proofErr error
 	defer proofOp.FinishErr(&proofErr)
 
-	result, err := h.chain.CometServiceClient().ABCIQuery(proofCtx, &cmtservice.ABCIQueryRequest{
+	result, err := c.CometServiceClient().ABCIQuery(proofCtx, &cmtservice.ABCIQueryRequest{
 		Path:   "store/inference/key",
 		Data:   inferencetypes.ActiveParticipantsFullKey(epoch),
 		Height: proofHeight,
@@ -303,15 +349,15 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	if err != nil {
 		proofErr = err
 		logging.Error("Failed to query active participants with proof", inferencetypes.Participants, "error", err)
-		return nil, false, err
+		return nil, err
 	}
 	if result.Code != 0 {
 		logging.Error("ABCI proof query failed", inferencetypes.Participants, "code", result.Code, "log", result.Log)
-		return nil, false, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
+		return nil, echo.NewHTTPError(http.StatusNotFound, "active participants not found for epoch")
 	}
 
 	heightP1 := activeParticipants.CreatedAtBlockHeight + 1
-	blockP1Resp, err := h.chain.CometServiceClient().GetBlockByHeight(ctx, &cmtservice.GetBlockByHeightRequest{
+	blockP1Resp, err := c.CometServiceClient().GetBlockByHeight(ctx, &cmtservice.GetBlockByHeightRequest{
 		Height: heightP1,
 	})
 	if err != nil {
@@ -322,15 +368,7 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	// Convert gRPC proof ops to the comet crypto type once: it is both what
 	// proof verification needs and the exact type legacy dapi returned in the
 	// response (encoding/json shape).
-	var cryptoProofOps *cryptotypes.ProofOps
-	if result.ProofOps != nil {
-		if bz, err := json.Marshal(result.ProofOps); err == nil {
-			var converted cryptotypes.ProofOps
-			if err := json.Unmarshal(bz, &converted); err == nil {
-				cryptoProofOps = &converted
-			}
-		}
-	}
+	cryptoProofOps := v1compat.ProofOps(result.ProofOps)
 
 	// Non-fatal server-side proof verification: confirms the returned value is
 	// anchored to the committed app hash at CreatedAtBlockHeight+1.
@@ -347,12 +385,10 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	}
 
 	// Validators at the creation height.
-	valsResp, err := h.chain.CometServiceClient().GetValidatorSetByHeight(ctx, &cmtservice.GetValidatorSetByHeightRequest{
-		Height: activeParticipants.CreatedAtBlockHeight,
-	})
+	chainValidators, err := validatorSetAt(ctx, c, activeParticipants.CreatedAtBlockHeight)
 	if err != nil {
 		logging.Error("Failed to get validators", inferencetypes.Participants, "error", err)
-		return nil, false, err
+		return nil, err
 	}
 
 	// Derive participant addresses from validator keys.
@@ -370,10 +406,10 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	// ProtoMarshalJSON would stringify key int64 fields.
 	activeParticipantsJSON := activeParticipants
 
-	validators, err := validatorsToRawJSON(valsResp.Validators)
+	validators, err := v1compat.Validators(chainValidators)
 	if err != nil {
 		logging.Error("Failed to encode validators", inferencetypes.Participants, "error", err)
-		return nil, false, err
+		return nil, err
 	}
 
 	// Legacy dapi returned the native comet types.Block via encoding/json
@@ -381,10 +417,8 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 	// stringify int64s and change the header shape.
 	var block *gen.RawProtoJson
 	if blockP1Resp != nil && blockP1Resp.Block != nil {
-		// ValidateBasic errors (e.g. missing LastCommit) are ignored on purpose:
-		// legacy dapi returned the RPC block without validating it.
-		cometBlock, convErr := comettypes.BlockFromProto(blockP1Resp.Block)
-		if cometBlock != nil {
+		cometBlock, convErr := v1compat.CometBlock(blockP1Resp.Block) //nolint:staticcheck // the deprecated Block is what legacy dapi returned; sdk_block has another shape
+		if convErr == nil {
 			var raw gen.RawProtoJson = cometBlock
 			block = &raw
 		} else {
@@ -398,23 +432,20 @@ func (h *Handlers) getEpochParticipants(ctx context.Context, epoch uint64) (*gen
 		proofOps = &raw
 	}
 
-	excluded, excludedLoaded := h.getExcludedParticipants(ctx, epoch)
-
-	return &gen.ActiveParticipantWithProof{
-		ActiveParticipants:      activeParticipantsJSON,
-		Addresses:               addresses,
-		ActiveParticipantsBytes: hex.EncodeToString(result.Value),
-		ProofOps:                proofOps,
-		Validators:              validators,
-		Block:                   block,
-		ExcludedParticipants:    excluded,
-	}, block != nil && proofOps != nil && excludedLoaded, nil
+	return &epochCore{
+		activeParticipants:      activeParticipantsJSON,
+		addresses:               addresses,
+		activeParticipantsBytes: hex.EncodeToString(result.Value),
+		proofOps:                proofOps,
+		validators:              validators,
+		block:                   block,
+	}, nil
 }
 
 // getExcludedParticipants returns the excluded list. A failed query is not an
 // error for the caller: the list is empty and loaded is false.
-func (h *Handlers) getExcludedParticipants(ctx context.Context, epoch uint64) (list []gen.ExcludedParticipant, loaded bool) {
-	excluded, err := h.chain.InferenceQueryClient().ExcludedParticipants(ctx,
+func getExcludedParticipants(ctx context.Context, c ChainClient, epoch uint64) (list []gen.ExcludedParticipant, loaded bool) {
+	excluded, err := c.InferenceQueryClient().ExcludedParticipants(ctx,
 		&inferencetypes.QueryExcludedParticipantsRequest{EpochIndex: epoch},
 	)
 	if err != nil {

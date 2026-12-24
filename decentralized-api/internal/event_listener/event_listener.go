@@ -7,6 +7,7 @@ import (
 	"decentralized-api/chainphase"
 	"decentralized-api/cosmosclient"
 	"decentralized-api/internal/bls"
+	"decentralized-api/internal/chainstream"
 	"decentralized-api/internal/event_listener/chainevents"
 	"decentralized-api/internal/startup"
 	"decentralized-api/statsstorage"
@@ -16,10 +17,12 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"common/logging"
+	"common/queryapi/docs"
 
 	"github.com/gorilla/websocket"
 	"github.com/productscience/inference/x/inference/types"
@@ -63,6 +66,8 @@ type EventListener struct {
 	feed          *HostEventFeed
 	hostStore     HostEventStore
 	hostDataDir   string
+	follower      *chainstream.Follower
+	blocks        *blockSource
 }
 
 type EventListenerOption func(*EventListener)
@@ -108,6 +113,13 @@ func WithParticipantAddress(addr string) EventListenerOption {
 func WithOnNewBlockHeader(fn func(chainphase.BlockInfo)) EventListenerOption {
 	return func(el *EventListener) {
 		el.onNewBlockHeader = fn
+	}
+}
+
+// WithFollower takes blocks from follower first and keeps the websocket as standby; a nil follower changes nothing.
+func WithFollower(follower *chainstream.Follower) EventListenerOption {
+	return func(el *EventListener) {
+		el.follower = follower
 	}
 }
 
@@ -171,6 +183,10 @@ func NewEventListener(
 	if bo.tmClient != nil {
 		bo.results = newBlockResultsCache(bo.tmClient, blockResultsCacheSize)
 	}
+	if el.follower != nil {
+		el.blocks = newBlockSource(bo.tmClient, el.follower, docs.SystemClock{})
+		bo.tmClient, bo.results = el.blocks, el.blocks.results
+	}
 	if el.hostEvents != nil {
 		el.feed = newHostEventFeed(el)
 		bo.feedNotify = el.feed.notify
@@ -221,6 +237,17 @@ func (el *EventListener) Start(ctx context.Context) {
 	go el.blockObserver.Process(ctx)
 	if el.feed != nil {
 		go el.feed.Run(ctx)
+	}
+	if el.blocks != nil {
+		el.blocks.queue = blockEventQueue.In
+		followCtx, stopFollowing := context.WithCancel(ctx)
+		var following sync.WaitGroup
+		// A send to the closed block queue panics, so the follower ends first.
+		defer following.Wait()
+		defer stopFollowing()
+		following.Go(func() {
+			el.follower.Follow(followCtx, func(event docs.CommitEvent) { el.blocks.fromStream(followCtx, event) })
+		})
 	}
 
 	el.listen(ctx, blockEventQueue, el.blockObserver.Queue)
@@ -316,7 +343,11 @@ func (el *EventListener) listen(ctx context.Context, blockQueue, mainQueue *Unbo
 
 			if isNewBlockTypeComparison {
 				logging.Info("Event classified as NewBlock", types.EventProcessing, "ID", event.ID, "subscription_query", event.Result.Query, "result_data_type", event.Result.Data.Type)
-				blockQueue.In <- &event
+				if el.blocks != nil {
+					el.blocks.fromNode(ctx, &event)
+				} else {
+					blockQueue.In <- &event
+				}
 				continue
 			}
 
@@ -378,6 +409,7 @@ func (el *EventListener) recordSyncHeights(earliest, latest int64) {
 	}
 	el.blockObserver.noteEarliest(earliest)
 	el.blockObserver.noteLatest(latest - 1)
+	el.follower.NoteHeight(latest - 1)
 }
 
 func (el *EventListener) isNodeSynced() bool {

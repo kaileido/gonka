@@ -73,3 +73,23 @@ func TestObservedConnSkipsABCIQuery(t *testing.T) {
 
 	require.Empty(t, recorder.Ended())
 }
+
+// Test flow:
+//  1. Invoke ABCIQuery and GetNodeInfo through an ObservedConn with a counter in the context.
+//  2. Invoke through a context derived with WithoutCancel, as the shared read loads do.
+//  3. Invoke with no counter in the context.
+//  4. Expect both methods reported by name, the derived context to keep the counter, and the context without one unaffected.
+func TestObservedConnReportsNodeReadsToTheContextCounter(t *testing.T) {
+	conn := observability.NewObservedConn(stubConn{})
+	var methods []string
+	ctx := observability.WithNodeReadCounter(context.Background(), func(method string) {
+		methods = append(methods, method)
+	})
+
+	require.NoError(t, conn.Invoke(ctx, "/cosmos.base.tendermint.v1beta1.Service/ABCIQuery", nil, nil))
+	require.NoError(t, conn.Invoke(ctx, "/cosmos.base.tendermint.v1beta1.Service/GetNodeInfo", nil, nil))
+	require.NoError(t, conn.Invoke(context.WithoutCancel(ctx), "/inference.inference.Query/Params", nil, nil))
+	require.NoError(t, conn.Invoke(context.Background(), "/inference.inference.Query/Params", nil, nil))
+
+	require.Equal(t, []string{"ABCIQuery", "GetNodeInfo", "Params"}, methods)
+}

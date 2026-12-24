@@ -2,6 +2,7 @@
 
 include ../scripts/blst-portable.mk
 
+COMMIT := $(shell git log -1 --format='%H')
 VERSION ?= $(shell git describe --always)
 BLST_PORTABLE ?= 0
 SET_LATEST ?= 0
@@ -10,7 +11,12 @@ PLATFORM ?= linux/amd64
 GOOS ?= linux
 GOARCH ?= amd64
 
-BUILD_FLAGS := -ldflags "-X main.version=$(VERSION)"
+ldflags = -X github.com/cosmos/cosmos-sdk/version.Name=edge-api \
+	-X github.com/cosmos/cosmos-sdk/version.AppName=edge-api \
+	-X github.com/cosmos/cosmos-sdk/version.Version=$(VERSION) \
+	-X github.com/cosmos/cosmos-sdk/version.Commit=$(COMMIT)
+
+BUILD_FLAGS := -ldflags '$(ldflags)'
 
 ifeq ($(BLST_PORTABLE),1)
 export CGO_CFLAGS := $(CGO_CFLAGS) -D__BLST_PORTABLE__
@@ -41,6 +47,7 @@ define DOCKER_BUILD
 		--build-arg GOOS=$(GOOS) \
 		--build-arg GOARCH=$(GOARCH) \
 		--build-arg BLST_PORTABLE=$(BLST_PORTABLE) \
+		--build-arg LDFLAGS='$(ldflags)' \
 		-f Dockerfile \
 		.. \
 		-t $(DOCKER_TAG)
@@ -56,6 +63,7 @@ define DOCKER_BUILD_UPGRADE
 		--build-arg GOOS=$(GOOS) \
 		--build-arg GOARCH=$(GOARCH) \
 		--build-arg BLST_PORTABLE=$(BLST_PORTABLE) \
+		--build-arg LDFLAGS='$(ldflags)' \
 		--target binary-exporter \
 		-f Dockerfile \
 		--output type=local,dest=./output \

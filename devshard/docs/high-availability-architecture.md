@@ -183,11 +183,12 @@ helpers, versions).
   have `grpc.enable` or `api.enable` set — true by default, but see the
   limitation in the v4 release notes.
 - **Stateless:** no DB, no keyring, no ML nodes, no broker. Each request is
-  served directly from the chain. Dependencies are `common/chain`,
+  served directly from the chain, except the routes that read the node for the epochs, participants list, models, pricing, governance, restrictions, bridge, BLS epoch and PoC batches, which `EDGE_API_COMMIT_SOURCE=comet-ws` (the default) serves from in-memory documents built once per committed height (see `common/queryapi/docs/README.md` for the routes that stay per request). Dependencies are `common/chain`,
   `common/logging`, `common/utils`, `edge-api/observability`.
 - **Entry / wiring:** `edge-api/cmd/edge-api/main.go`,
   `edge-api/internal/server/server.go`, handlers under `edge-api/queryapi/`.
 - **Port:** `EDGE_API_PORT` (default `18080`).
+- **Commit source:** `EDGE_API_COMMIT_SOURCE` is `comet-ws` (default), `readd` (follows the readd service at `READD_URL`, and `EDGE_API_SHADOW_RATE`, default `0.01`, sets the share of stream-served documents that are rebuilt and compared) or `none`; `none` makes every route read the chain per request. See [common/queryapi/docs/README.md](../../common/queryapi/docs/README.md).
 
 ### Multi-instance today
 

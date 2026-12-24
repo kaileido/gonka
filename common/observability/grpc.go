@@ -31,7 +31,23 @@ func NewObservedConnWithTransport(conn grpc.ClientConnInterface, transport strin
 	return ObservedConn{ClientConnInterface: conn, transport: transport}
 }
 
+type nodeReadCounterKey struct{}
+
+// WithNodeReadCounter returns a context whose node reads through an ObservedConn are reported to count by gRPC method name.
+// Contexts derived from it, including context.WithoutCancel, keep the counter.
+func WithNodeReadCounter(ctx context.Context, count func(method string)) context.Context {
+	return context.WithValue(ctx, nodeReadCounterKey{}, count)
+}
+
+func countNodeRead(ctx context.Context, method string) {
+	if count, ok := ctx.Value(nodeReadCounterKey{}).(func(string)); ok {
+		_, rpcMethod := splitGRPCMethod(method)
+		count(rpcMethod)
+	}
+}
+
 func (c ObservedConn) Invoke(ctx context.Context, method string, args any, reply any, opts ...grpc.CallOption) error {
+	countNodeRead(ctx, method)
 	if strings.HasSuffix(method, "/ABCIQuery") {
 		return c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
 	}

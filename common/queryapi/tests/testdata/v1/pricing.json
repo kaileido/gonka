@@ -1,0 +1,1 @@
+{"dynamic_pricing_enabled":false,"models":[{"id":"model-with-repository","price_per_token":3000,"units_of_compute_per_token":3},{"id":"model-without-repository","price_per_token":5000,"units_of_compute_per_token":5}],"unit_of_compute_price":1000}

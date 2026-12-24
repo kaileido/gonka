@@ -692,6 +692,9 @@ func readConfig(provider koanf.Provider) (Config, error) {
 	if err != nil {
 		log.Fatalf("error unmarshalling config: %v", err)
 	}
+	if err := ValidateEdgeApiUrl(config.Api.EdgeApiUrl); err != nil {
+		return Config{}, err
+	}
 	if keyName, found := os.LookupEnv("KEY_NAME"); found {
 		config.ChainNode.SignerKeyName = keyName
 		log.Printf("Loaded KEY_NAME: %+v", keyName)

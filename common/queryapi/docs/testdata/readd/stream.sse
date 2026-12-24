@@ -1,0 +1,24 @@
+id: 1
+event: stream
+data: {"height":"1","block_hash":"sAE=","app_hash":"oAE=","time":"2023-11-14T22:13:21Z","height_body":{"num_txs":"0","written_units":[]}}
+
+id: 2
+event: stream
+data: {"height":"2","block_hash":"sAI=","app_hash":"oAI=","time":"2023-11-14T22:13:22Z","height_body":{"num_txs":"0","written_units":[{"store":"inference","prefix":"Bg=="}]}}
+
+id: 3
+event: stream
+data: {"height":"3","block_hash":"sAM=","app_hash":"oAM=","time":"2023-11-14T22:13:23Z","height_body":{"num_txs":"0","written_units":[{"store":"bank","prefix":"Ag=="},{"store":"bls","prefix":"ZQ=="}]}}
+
+id: 4
+event: stream
+data: {"height":"4","block_hash":"sAQ=","app_hash":"oAQ=","time":"2023-11-14T22:13:24Z","height_body":{"num_txs":"0","written_units":[{"store":"upgrade","prefix":"AQ=="}]}}
+
+id: 6
+event: stream
+data: {"height":"5","block_hash":null,"app_hash":null,"time":"0001-01-01T00:00:00Z","gap":{"from_height":"5","to_height":"6","reason":"node restarted"}}
+
+id: 7
+event: stream
+data: {"height":"7","block_hash":"sAc=","app_hash":"oAc=","time":"2023-11-14T22:13:27Z","height_body":{"num_txs":"0","written_units":[]}}
+
