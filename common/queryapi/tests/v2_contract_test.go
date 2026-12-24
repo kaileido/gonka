@@ -16,6 +16,7 @@ import (
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/getkin/kin-openapi/routers/legacy"
 	"github.com/labstack/echo/v4"
+	inferencetypes "github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -132,6 +133,38 @@ func TestV2ResponsesConformToTheSpec(t *testing.T) {
 			}
 			requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
 		})
+	}
+}
+
+// Test flow:
+//  1. Serve /v2/governance/models over a model with the tape thresholds the chain stores: a zero exponent, which the chain's JSON omits, and a zero rate.
+//  2. Validate the answer against openapi.v2.yaml.
+//  3. Expect the answer to carry both thresholds and the spec to list them.
+func TestV2GovernanceModelsSpecCoversTapeThresholds(t *testing.T) {
+	spec, router := loadV2Spec(t)
+	fixture := newV2Fixture(t, goldenBackends{inference: &goldenInference{models: []inferencetypes.Model{{
+		Id:              "model-with-thresholds",
+		TapeFlipRate:    &inferencetypes.Decimal{},
+		TapeEndGapLimit: &inferencetypes.Decimal{Value: 10},
+	}}}})
+	fixture.commit(storeFirstHeight)
+	request := newV2Request(t, "/v2/governance/models")
+	recorder := fixture.serve(request)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	requireConformsToSpec(t, router, request, recorder.Code, recorder.Header(), recorder.Body.Bytes())
+
+	var answer struct {
+		Data struct {
+			Models []map[string]any `json:"models"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &answer))
+	require.Len(t, answer.Data.Models, 1)
+	response := spec.Components.Schemas["GovernanceModelsResponse"].Value.AllOf[1].Value
+	listed := response.Properties["data"].Value.Properties["models"].Value.Items.Value.Properties
+	for _, field := range []string{"tape_flip_rate", "tape_end_gap_limit"} {
+		assert.Contains(t, answer.Data.Models[0], field)
+		assert.Contains(t, listed, field)
 	}
 }
 

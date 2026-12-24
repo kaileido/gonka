@@ -341,7 +341,7 @@ components:
         confirmation_poc_safety_window: { $ref: "#/components/schemas/Int64" }
     Decimal:
       type: object
-      required: [value, exponent]
+      description: value times ten to the power of exponent. The chain omits a part that is 0.
       properties:
         value: { $ref: "#/components/schemas/Int64" }
         exponent: { type: integer }
@@ -638,6 +638,8 @@ components:
                       v_ram: { $ref: "#/components/schemas/Uint64" }
                       throughput_per_nonce: { $ref: "#/components/schemas/Uint64" }
                       validation_threshold: { $ref: "#/components/schemas/Decimal" }
+                      tape_flip_rate: { $ref: "#/components/schemas/Decimal" }
+                      tape_end_gap_limit: { $ref: "#/components/schemas/Decimal" }
 
     RestrictionsResponse:
       allOf:
