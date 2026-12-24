@@ -1,0 +1,104 @@
+syntax = "proto3";
+package gonka.stream.v1;
+
+import "google/protobuf/timestamp.proto";
+import "gogoproto/gogo.proto";
+
+option go_package = "github.com/productscience/inference/stream/streamv1";
+
+// Stream is the consumer API of readd.
+service Stream {
+  // Subscribe sends the events of the requested topics from from_height on, then follows the chain.
+  rpc Subscribe(SubscribeRequest) returns (stream StreamEvent);
+}
+
+// Topic selects one kind of StreamEvent body.
+enum Topic {
+  TOPIC_UNSPECIFIED = 0;
+  HEIGHTS = 1;
+  EVENTS = 2;
+  UNITS = 3;
+  EPOCH = 4;
+  PARAMS = 5;
+}
+
+// StoreUnit names the keys of one store that start with prefix.
+message StoreUnit {
+  string store = 1;
+  bytes prefix = 2;
+}
+
+message SubscribeRequest {
+  // from_height is the first height wanted; 0 means the next block after the tip.
+  int64 from_height = 1;
+  repeated Topic topics = 2;
+  // event_types filters the EVENTS topic; empty means every event type.
+  repeated string event_types = 3;
+  // units are the (store, prefix) pairs whose writes the UNITS topic delivers.
+  repeated StoreUnit units = 4;
+}
+
+// StreamEvent is one body about one height; a gap body also covers the heights from its from_height to its to_height.
+message StreamEvent {
+  int64 height = 1;
+  bytes block_hash = 2;
+  bytes app_hash = 3;
+  google.protobuf.Timestamp time = 4 [(gogoproto.stdtime) = true, (gogoproto.nullable) = false];
+  oneof body {
+    HeightBody height_body = 10;
+    EventBody event = 11;
+    UnitBody unit = 12;
+    EpochBody epoch = 13;
+    ParamsBody params = 14;
+    GapBody gap = 15;
+  }
+}
+
+// HeightBody is sent once per block on the HEIGHTS topic; written_units come from the changeset, so a block whose changeset is pruned is not held.
+message HeightBody {
+  int64 num_txs = 1;
+  repeated StoreUnit written_units = 2;
+}
+
+message EventAttribute {
+  string key = 1;
+  string value = 2;
+}
+
+// EventBody is one ABCI event; tx_hash is empty and tx_index is -1 for an event of the block itself.
+message EventBody {
+  bytes tx_hash = 1;
+  int32 tx_index = 2;
+  int32 event_index = 3;
+  string type = 4;
+  repeated EventAttribute attributes = 5;
+}
+
+message UnitWrite {
+  bytes key = 1;
+  bytes value = 2;
+  bool delete = 3;
+}
+
+// UnitBody carries the writes of one requested unit in one block.
+message UnitBody {
+  StoreUnit unit = 1;
+  repeated UnitWrite writes = 2;
+}
+
+// EpochBody is sent when the block wrote the effective epoch index.
+message EpochBody {
+  uint64 index = 1;
+}
+
+// ParamsBody is sent when the block wrote the inference params; params is the stored value.
+message ParamsBody {
+  bytes params = 1;
+}
+
+// GapBody says the heights from from_height to to_height are not available.
+message GapBody {
+  int64 from_height = 1;
+  int64 to_height = 2;
+  string reason = 3;
+}

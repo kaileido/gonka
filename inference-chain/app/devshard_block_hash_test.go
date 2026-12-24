@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/productscience/inference/x/inference/calculations"
-	"github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/devshard"
 	inferencetypes "github.com/productscience/inference/x/inference/types"
 )
 
@@ -236,14 +236,14 @@ func TestDevshardEscrow_AtomicCreateAndSettleCannotSelectCommittee(t *testing.T)
 func devshardBlockHashSettlement(t *testing.T, creator string, attacker *secp256k1.PrivKey, votes int) *inferencetypes.MsgSettleDevshardEscrow {
 	t.Helper()
 	const version = "block-hash-test"
-	hostHash, err := keeper.ComputeDevshardHostStatsHash(nil)
+	hostHash, err := devshard.ComputeDevshardHostStatsHash(nil)
 	require.NoError(t, err)
 	versionHash := sha256.Sum256([]byte(version))
 	restHash := bytes.Repeat([]byte{0x11}, 32)
 	rootInput := append(append([]byte(nil), hostHash...), make([]byte, 8)...)
 	rootInput = append(rootInput, restHash...)
 	rootInput = append(rootInput, versionHash[:]...)
-	rootInput = append(rootInput, keeper.DevshardSettlementPhase)
+	rootInput = append(rootInput, devshard.DevshardSettlementPhase)
 	root := sha256.Sum256(rootInput)
 	content := &inferencetypes.DevshardStateSignatureContent{StateRoot: root[:], EscrowId: "1", Nonce: 0}
 	contentBytes, err := content.XXX_Marshal(nil, true)

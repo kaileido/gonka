@@ -12,3 +12,9 @@ func NewCurrentEpochStats() *CurrentEpochStats {
 		},
 	}
 }
+
+func EnsureParticipantEpochStats(participant *Participant) {
+	if participant.CurrentEpochStats == nil {
+		participant.CurrentEpochStats = NewCurrentEpochStats()
+	}
+}

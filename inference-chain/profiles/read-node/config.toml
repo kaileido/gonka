@@ -1,0 +1,8 @@
+# patch-toml overlay for config.toml of a read node.
+[rpc]
+laddr = "tcp://127.0.0.1:26657"
+max_concurrent_heavy_requests = 16
+heavy_request_timeout = "15s"
+
+[mempool]
+type = "nop"

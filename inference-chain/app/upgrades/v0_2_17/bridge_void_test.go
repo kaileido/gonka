@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	keepertest "github.com/productscience/inference/testutil/keeper"
+	"github.com/productscience/inference/x/inference/bridge"
 	"github.com/productscience/inference/x/inference/keeper"
 	"github.com/productscience/inference/x/inference/types"
 )
@@ -104,7 +105,7 @@ func TestVoidUntrustedBridgeTransactions_BeforeBackfill(t *testing.T) {
 	events := ctx.EventManager().Events()
 	reasons := map[string]int{}
 	for _, ev := range events {
-		if ev.Type != keeper.EventTypeBridgeTransactionVoided {
+		if ev.Type != bridge.EventTypeBridgeTransactionVoided {
 			continue
 		}
 		for _, a := range ev.Attributes {

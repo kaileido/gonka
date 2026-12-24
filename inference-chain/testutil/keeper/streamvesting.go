@@ -80,7 +80,6 @@ func StreamVestingKeeperWithMock(
 		runtime.NewKVStoreService(storeKey),
 		log.NewNopLogger(),
 		authority.String(),
-		nil, // BankKeeper can be nil for tests
 		bankEscrowKeeper,
 	)
 

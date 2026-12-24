@@ -23,6 +23,35 @@ func (p fixedCollateralKeeper) GetRequiredCollateralForSlash(_ context.Context, 
 	return p.amount
 }
 
+type fixedMaintenanceChecker struct {
+	active bool
+}
+
+func (c fixedMaintenanceChecker) IsParticipantInActiveMaintenance(_ context.Context, _ sdk.AccAddress) bool {
+	return c.active
+}
+
+// Test flow:
+// 1. Set a maintenance checker that reports the participant is in active maintenance.
+// 2. Run AfterValidatorBeginUnbonding and assert the participant is not marked jailed.
+// 3. Switch the checker to inactive, run the hook again and assert the participant is jailed.
+func (s *KeeperTestSuite) TestStakingHooks_BeginUnbondingSkipsJailDuringMaintenance() {
+	valAddr, accAddr := sample.AccAddressAndValAddress()
+	hooks := collateralmodule.NewStakingHooks(s.k)
+
+	s.k.SetMaintenanceChecker(fixedMaintenanceChecker{active: true})
+	s.Require().NoError(hooks.AfterValidatorBeginUnbonding(s.ctx, nil, valAddr))
+	isJailed, err := s.k.IsJailed(s.ctx, accAddr)
+	s.Require().NoError(err)
+	s.Require().False(isJailed)
+
+	s.k.SetMaintenanceChecker(fixedMaintenanceChecker{active: false})
+	s.Require().NoError(hooks.AfterValidatorBeginUnbonding(s.ctx, nil, valAddr))
+	isJailed, err = s.k.IsJailed(s.ctx, accAddr)
+	s.Require().NoError(err)
+	s.Require().True(isJailed)
+}
+
 func (s *KeeperTestSuite) TestStakingHooks_BeforeValidatorSlashed() {
 	// Setup - create a validator address and its corresponding account address
 	valAddr, accAddr := sample.AccAddressAndValAddress()

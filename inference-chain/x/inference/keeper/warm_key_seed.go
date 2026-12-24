@@ -10,6 +10,7 @@ import (
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/cosmos/cosmos-sdk/types/query"
 	"github.com/cosmos/cosmos-sdk/x/authz"
+	"github.com/productscience/inference/x/inference/types"
 )
 
 // SeedWarmKeyLog runs at upgrade. An incoming set may already have been
@@ -81,7 +82,7 @@ func (k Keeper) syncWarmKeyGrants(ctx context.Context, granter sdk.AccAddress) (
 			return count, err
 		}
 		for _, grant := range page.Grants {
-			if authzGrantExpired(grant.Expiration, now) {
+			if types.AuthzGrantExpired(grant.Expiration, now) {
 				continue
 			}
 			var auth authz.Authorization

@@ -17,7 +17,7 @@
 
 # Creation
 
-1. `EndBlock` in `module.go`
+1. `EndBlock` in `epoch/end_block.go`
     a. Create a new upcoming epoch when it's `IsStartOfPocStage`. Create new `EpochGroupData` and `Group` via a call to `CreateEpochGroup` and .
     b. Set the effective epoch pointer to the upcoming epoch when it's `IsSetNewValidatorsStage`
 2. `InitGenesis`
@@ -36,11 +36,11 @@ Each write also creates a corresponding epoch group.
 ### EpochData
 
 1. PoC message handlers. There we need the **latest/upcoming** epoch, for which we are doing PoC at the moment!
-   a. `msg_server_submit_poc_batch.go`
-   b. `msg_server_submit_poc_validation.go`
-2. `module.go`, `EndBlock`: `onSetNewValidatorsStage` settling accounts: we need **current** for settling accounts
-3. `module.go`, `EndBlock`: `onSetNewValidatorsStage` computing new weights: we need both the **latest/upcoming** epoch and the **current** epoch, for computing new PoC weights
-4. `module.go`, `EndBlock`: `onSetNewValidatorsStage` move upcoming to effective by updating the effective epoch pointer: we need the **upcoming** epoch for this
+   a. `poc/msg_server_submit_poc_batch.go`
+   b. `poc/msg_server_poc_validations_v2.go`
+2. `epoch/epoch_stages.go`: `onSetNewValidatorsStage` settling accounts: we need **current** for settling accounts
+3. `epoch/epoch_stages.go`: `onSetNewValidatorsStage` computing new weights: we need both the **latest/upcoming** epoch and the **current** epoch, for computing new PoC weights
+4. `epoch/epoch_stages.go`: `onSetNewValidatorsStage` move upcoming to effective by updating the effective epoch pointer: we need the **upcoming** epoch for this
 5. Pricing msg handler: `SubmitUnitOfComputePriceProposal`. We need the **current/effective** epoch, because new price will be computed at epoch transition
 
 ### Epoch group data

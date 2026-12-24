@@ -1,0 +1,14 @@
+# patch-toml overlay for app.toml of a read node.
+iavl-disable-fastnode = false
+iavl-cache-size = 100000
+query-gas-limit = 10000000
+
+[api]
+address = "tcp://127.0.0.1:1317"
+
+[grpc]
+address = "127.0.0.1:9090"
+
+[stream]
+enabled = true
+ring-blocks = 64

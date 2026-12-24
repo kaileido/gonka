@@ -3,7 +3,6 @@ package keeper
 import (
 	"context"
 
-	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -12,9 +11,5 @@ func (k msgServer) RegisterWrappedTokenContract(goCtx context.Context, req *type
 	if err := k.CheckPermission(goCtx, req, GovernancePermission); err != nil {
 		return nil, err
 	}
-	ctx := sdk.UnwrapSDKContext(goCtx)
-	if err := k.SetWrappedTokenCodeID(ctx, req.CodeId); err != nil {
-		return nil, err
-	}
-	return &types.MsgRegisterWrappedTokenContractResponse{}, nil
+	return k.bridgeUnit().RegisterWrappedTokenContract(goCtx, req)
 }

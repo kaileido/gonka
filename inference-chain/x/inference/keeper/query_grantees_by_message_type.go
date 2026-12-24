@@ -56,7 +56,7 @@ func (k Keeper) GranteesByMessageType(ctx context.Context, req *types.QueryGrant
 		}
 
 		for _, grant := range grants.Grants {
-			if authzGrantExpired(grant.Expiration, blockTime) {
+			if types.AuthzGrantExpired(grant.Expiration, blockTime) {
 				continue
 			}
 

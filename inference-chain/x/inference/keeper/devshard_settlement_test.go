@@ -19,7 +19,7 @@ import (
 	dcrdecdsa "github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 	"github.com/stretchr/testify/require"
 
-	"github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/devshard"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -188,7 +188,7 @@ func buildSettlementTestDataWithVersion(
 	rootInput = append(rootInput, feesBytes...)
 	rootInput = append(rootInput, restHash[:]...)
 	rootInput = append(rootInput, versionHash[:]...)
-	rootInput = append(rootInput, keeper.DevshardSettlementPhase)
+	rootInput = append(rootInput, devshard.DevshardSettlementPhase)
 	stateRoot := sha256.Sum256(rootInput)
 
 	sigContent := &types.DevshardStateSignatureContent{
@@ -259,14 +259,14 @@ func TestVerifyDevshardSettlement_HappyPath(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000)
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
 func TestVerifyDevshardSettlement_AlreadySettled(t *testing.T) {
 	escrow := types.DevshardEscrow{Id: 1, Creator: "gonka1creator", Settled: true}
 	msg := &types.MsgSettleDevshardEscrow{Settler: "gonka1creator", EscrowId: 1}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "already settled")
 }
@@ -274,7 +274,7 @@ func TestVerifyDevshardSettlement_AlreadySettled(t *testing.T) {
 func TestVerifyDevshardSettlement_WrongSettler(t *testing.T) {
 	escrow := types.DevshardEscrow{Id: 1, Creator: "gonka1creator"}
 	msg := &types.MsgSettleDevshardEscrow{Settler: "gonka1wrong", EscrowId: 1}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "not the escrow creator")
 }
@@ -282,7 +282,7 @@ func TestVerifyDevshardSettlement_WrongSettler(t *testing.T) {
 func TestVerifyDevshardSettlement_VersionTooLong(t *testing.T) {
 	escrow := types.DevshardEscrow{Id: 1, Creator: "gonka1creator"}
 	msg := &types.MsgSettleDevshardEscrow{Settler: "gonka1creator", EscrowId: 1, StateRootAndProtocolVersion: string(make([]byte, 129))}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "version exceeds maximum length")
 }
@@ -298,7 +298,7 @@ func TestVerifyDevshardSettlement_InsufficientQuorum(t *testing.T) {
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 	msg.Signatures = msg.Signatures[:10] // below quorum of 11
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 }
@@ -313,7 +313,7 @@ func TestVerifyDevshardSettlement_CostExceedsAmount(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 1_000_000_000) // 16 GNK total > 1 GNK
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "exceeds escrow amount")
 }
@@ -329,7 +329,7 @@ func TestVerifyDevshardSettlement_FeesExceedAmount(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 50_000_000) // total 800M
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 200_000_001)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "exceeds escrow amount")
 }
@@ -344,7 +344,7 @@ func TestVerifyDevshardSettlement_NonceExceedsLimit(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000)
 	msg := buildSettlementTestDataWithNonce(t, escrow, keys, hostStats, 0, uint64(types.DefaultDevshardMaxNonce)+1)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "exceeds maximum")
 }
@@ -360,7 +360,7 @@ func TestVerifyDevshardSettlement_MissedExceedsAssignedPerSlot(t *testing.T) {
 	hostStats[0].Missed = 3
 	msg := buildSettlementTestDataWithNonce(t, escrow, keys, hostStats, 0, 32)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "missed count")
 }
@@ -377,7 +377,7 @@ func TestVerifyDevshardSettlement_InvalidExceedsCompletedPerSlot(t *testing.T) {
 	hostStats[0].Invalid = 2
 	msg := buildSettlementTestDataWithNonce(t, escrow, keys, hostStats, 0, 32)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "invalid count")
 }
@@ -393,7 +393,7 @@ func TestVerifyDevshardSettlement_RemainderSlotMissedAllowed(t *testing.T) {
 	hostStats[1].Missed = 2 // nonce 19 => slot 1 is one of the remainder slots
 	msg := buildSettlementTestDataWithNonce(t, escrow, keys, hostStats, 0, 19)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -408,7 +408,7 @@ func TestVerifyDevshardSettlement_NonRemainderSlotMissedRejected(t *testing.T) {
 	hostStats[0].Missed = 2 // nonce 19 => slot 0 only gets nonce 16
 	msg := buildSettlementTestDataWithNonce(t, escrow, keys, hostStats, 0, 19)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "missed count")
 }
@@ -429,11 +429,11 @@ func TestVerifyDevshardSettlement_InvalidSignature(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000)
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 
-	msg.Signatures = msg.Signatures[:keeper.DevshardQuorumFor(len(slots))]
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	msg.Signatures = msg.Signatures[:devshard.DevshardQuorumFor(len(slots))]
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 }
@@ -457,7 +457,7 @@ func TestVerifyDevshardSettlement_WarmKeyAccepted(t *testing.T) {
 	msg := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
 
 	// Without warm key checker, should fail
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 
@@ -471,7 +471,7 @@ func TestVerifyDevshardSettlement_WarmKeyAccepted(t *testing.T) {
 		}
 		return false, nil
 	}
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, acceptAllWarmKeys, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, acceptAllWarmKeys, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -491,12 +491,12 @@ func TestVerifyDevshardSettlement_WarmKeyRejected(t *testing.T) {
 	rejectAll := func(granter, grantee string) (bool, error) {
 		return false, nil
 	}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, rejectAll, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, rejectAll, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 }
 
-func revokedWarmKeyChecker(warmKeys []*dcrdsecp.PrivateKey, coldSlots []string, revokedSlot int) keeper.WarmKeyChecker {
+func revokedWarmKeyChecker(warmKeys []*dcrdsecp.PrivateKey, coldSlots []string, revokedSlot int) devshard.WarmKeyChecker {
 	return func(granter, grantee string) (bool, error) {
 		for i, wk := range warmKeys {
 			if cosmosAddressFromDcrdKey(wk).String() == grantee && coldSlots[i] == granter {
@@ -518,7 +518,7 @@ func TestVerifyDevshardSettlement_RevokedWarmKeySkipped(t *testing.T) {
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000)
 	msg := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, revokedWarmKeyChecker(warmKeys, coldSlots, 1), types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, revokedWarmKeyChecker(warmKeys, coldSlots, 1), types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -532,9 +532,9 @@ func TestVerifyDevshardSettlement_RevokedWarmKeyBelowQuorum(t *testing.T) {
 	}
 	hostStats := makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000)
 	msg := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
-	msg.Signatures = msg.Signatures[:keeper.DevshardQuorumFor(len(coldSlots))]
+	msg.Signatures = msg.Signatures[:devshard.DevshardQuorumFor(len(coldSlots))]
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, revokedWarmKeyChecker(warmKeys, coldSlots, 1), types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, revokedWarmKeyChecker(warmKeys, coldSlots, 1), types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 }
@@ -552,11 +552,11 @@ func TestVerifyDevshardSettlement_SkippedSignatureKeepsHardErrors(t *testing.T) 
 
 	dup := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
 	dup.Signatures = append(dup.Signatures, dup.Signatures[1])
-	err := keeper.VerifyDevshardSettlement(escrow, dup, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, dup, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 
 	dup.Signatures = append(dup.Signatures, dup.Signatures[0])
-	err = keeper.VerifyDevshardSettlement(escrow, dup, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, dup, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.ErrorContains(t, err, "duplicate signature for slot 0")
 
 	bad := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
@@ -564,15 +564,15 @@ func TestVerifyDevshardSettlement_SkippedSignatureKeepsHardErrors(t *testing.T) 
 	last := len(bad.Signatures) - 1
 	bad.Signatures[1], bad.Signatures[last] = bad.Signatures[last], badSignature
 	badSignature.Signature = badSignature.Signature[:64]
-	err = keeper.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.ErrorContains(t, err, "failed to recover address for slot 1")
 
 	badSignature.Signature = make([]byte, 65)
-	err = keeper.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.ErrorContains(t, err, "ecrecover failed")
 
 	badSignature.SlotId = uint32(len(escrow.Slots))
-	err = keeper.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, bad, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.ErrorContains(t, err, "out of range")
 }
 
@@ -587,13 +587,13 @@ func TestVerifyDevshardSettlement_RevokedWarmKeyReplacement(t *testing.T) {
 	cold := buildSettlementTestData(t, escrow, coldKeys, hostStats, 0)
 	checker := revokedWarmKeyChecker(warmKeys, coldSlots, 1)
 
-	msg.Signatures = msg.Signatures[:keeper.DevshardQuorumFor(len(coldSlots))]
+	msg.Signatures = msg.Signatures[:devshard.DevshardQuorumFor(len(coldSlots))]
 	msg.Signatures = append(msg.Signatures, cold.Signatures[1])
-	require.NoError(t, keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
+	require.NoError(t, devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
 
 	last := len(msg.Signatures) - 1
 	msg.Signatures[1], msg.Signatures[last] = msg.Signatures[last], msg.Signatures[1]
-	require.NoError(t, keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
+	require.NoError(t, devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, checker, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
 }
 
 func TestVerifyDevshardSettlement_SignatureLimit(t *testing.T) {
@@ -607,11 +607,11 @@ func TestVerifyDevshardSettlement_SignatureLimit(t *testing.T) {
 	stale := buildSettlementTestData(t, escrow, warmKeys, hostStats, 0)
 
 	msg.Signatures = append(msg.Signatures, stale.Signatures...)
-	require.NoError(t, keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
+	require.NoError(t, devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
 
 	msg.Signatures = append(msg.Signatures, stale.Signatures[0])
 	msg.Signatures[0].Signature = nil
-	require.ErrorContains(t, keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED),
+	require.ErrorContains(t, devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED),
 		"too many signatures: got 7, maximum 6")
 }
 
@@ -640,7 +640,7 @@ func TestVerifyDevshardSettlement_DuplicateSignerMultiSlot(t *testing.T) {
 	}
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err) // 16 slot votes >= 11 quorum
 }
 
@@ -689,7 +689,7 @@ func TestVerifyDevshardSettlement_DuplicateHostStatsSlotId(t *testing.T) {
 	})
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "duplicate host_stats slot_id")
 }
@@ -706,7 +706,7 @@ func TestVerifyDevshardSettlement_DuplicateSlotId(t *testing.T) {
 
 	// Replace all 11 signatures with copies of slot 0's signature
 	slot0Sig := msg.Signatures[0]
-	dupSigs := make([]*types.DevshardSlotSignature, keeper.DevshardQuorumFor(int(types.DefaultDevshardGroupSize)))
+	dupSigs := make([]*types.DevshardSlotSignature, devshard.DevshardQuorumFor(int(types.DefaultDevshardGroupSize)))
 	for i := range dupSigs {
 		dupSigs[i] = &types.DevshardSlotSignature{
 			SlotId:    slot0Sig.SlotId,
@@ -715,7 +715,7 @@ func TestVerifyDevshardSettlement_DuplicateSlotId(t *testing.T) {
 	}
 	msg.Signatures = dupSigs
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "duplicate signature for slot")
 }
@@ -741,7 +741,7 @@ func TestVerifyDevshardSettlement_UnsortedHostStats(t *testing.T) {
 
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.ErrorContains(t, err, "strictly increasing")
 }
 
@@ -762,7 +762,7 @@ func TestVerifyDevshardSettlement_AutoFinishedHostCosts(t *testing.T) {
 	hostStats[2].Cost = 120 // normally finished inference
 
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -777,7 +777,7 @@ func TestVerifyDevshardSettlement_ZeroCost(t *testing.T) {
 
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -787,7 +787,7 @@ func TestComputeDevshardHostStatsHash_GoldenValue(t *testing.T) {
 		{SlotId: 1, Missed: 0, Invalid: 1, Cost: 200, RequiredValidations: 10, CompletedValidations: 8},
 	}
 
-	hash, err := keeper.ComputeDevshardHostStatsHash(stats)
+	hash, err := devshard.ComputeDevshardHostStatsHash(stats)
 	require.NoError(t, err)
 
 	// Fixed golden value -- if this changes, proto marshaling has drifted between
@@ -810,7 +810,7 @@ func TestVerifyDevshardSettlement_WrongPhaseRejected(t *testing.T) {
 
 	// Recompute state root with wrong phase byte (Active=0x00 instead of Settlement=0x02).
 	// This simulates an attacker trying to settle a non-finalized session.
-	hostStatsHash, err := keeper.ComputeDevshardHostStatsHash(hostStats)
+	hostStatsHash, err := devshard.ComputeDevshardHostStatsHash(hostStats)
 	require.NoError(t, err)
 	feesBytes := make([]byte, 8)
 	binary.BigEndian.PutUint64(feesBytes, msg.Fees)
@@ -846,7 +846,7 @@ func TestVerifyDevshardSettlement_WrongPhaseRejected(t *testing.T) {
 	msg.StateRoot = wrongRoot[:]
 	msg.Signatures = sigs
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "state_root mismatch")
 }
@@ -854,7 +854,7 @@ func TestVerifyDevshardSettlement_WrongPhaseRejected(t *testing.T) {
 func TestVerifyDevshardSettlement_NilParams(t *testing.T) {
 	escrow := types.DevshardEscrow{Id: 1, Creator: "gonka1creator"}
 	msg := &types.MsgSettleDevshardEscrow{Settler: "gonka1creator", EscrowId: 1, StateRootAndProtocolVersion: settlementVersion}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, nil, nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, nil, nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "params is required")
 }
@@ -867,7 +867,7 @@ func TestVerifyDevshardSettlement_NilHostStatsElement(t *testing.T) {
 		StateRootAndProtocolVersion: settlementVersion,
 		HostStats:                   []*types.DevshardSettlementHostStats{nil},
 	}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 }
 
@@ -889,7 +889,7 @@ func TestVerifyDevshardSettlement_ApprovedVersionsRejectUnknown(t *testing.T) {
 		Sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	}}
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, params, approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, params, approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "not listed in approved devshard versions")
 }
@@ -917,7 +917,7 @@ func TestVerifyDevshardSettlement_V2_HappyPath(t *testing.T) {
 		Sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	}}
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, params, approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, params, approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err)
 }
 
@@ -936,7 +936,7 @@ func TestVerifyDevshardSettlement_VersionTagBoundByStateRoot(t *testing.T) {
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 	msg.StateRootAndProtocolVersion = devshardSettlementRootTagV2
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "state_root mismatch")
 }
@@ -953,14 +953,14 @@ func TestDevshardQuorumFor(t *testing.T) {
 		{32, 22},
 	}
 	for _, tc := range tests {
-		got := keeper.DevshardQuorumFor(tc.groupSize)
+		got := devshard.DevshardQuorumFor(tc.groupSize)
 		require.Equal(t, tc.want, got, "DevshardQuorumFor(%d)", tc.groupSize)
 	}
 }
 
 func TestDevshardSettlementDeadQuorumConstsRemoved(t *testing.T) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "devshard_settlement.go", nil, 0)
+	file, err := parser.ParseFile(fset, "../devshard/settlement.go", nil, 0)
 	require.NoError(t, err)
 
 	dead := map[string]struct{}{
@@ -986,7 +986,7 @@ func TestDevshardSettlementDeadQuorumConstsRemoved(t *testing.T) {
 	}
 
 	groupSize := int(types.DefaultDevshardGroupSize)
-	require.Equal(t, 2*groupSize/3+1, keeper.DevshardQuorumFor(groupSize))
+	require.Equal(t, 2*groupSize/3+1, devshard.DevshardQuorumFor(groupSize))
 }
 
 func TestVerifyDevshardSettlement_DefaultGroupUsesDevshardQuorumFor(t *testing.T) {
@@ -1000,18 +1000,18 @@ func TestVerifyDevshardSettlement_DefaultGroupUsesDevshardQuorumFor(t *testing.T
 	hostStats := makeHostStats(groupSize, 100_000_000)
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	quorum := keeper.DevshardQuorumFor(groupSize)
-	require.Equal(t, quorum, keeper.DevshardQuorumFor(len(slots)))
+	quorum := devshard.DevshardQuorumFor(groupSize)
+	require.Equal(t, quorum, devshard.DevshardQuorumFor(len(slots)))
 
 	msg.Signatures = msg.Signatures[:quorum-1]
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "insufficient quorum")
 	require.Contains(t, err.Error(), fmt.Sprintf("need %d", quorum))
 
 	msg = buildSettlementTestData(t, escrow, keys, hostStats, 0)
 	msg.Signatures = msg.Signatures[:quorum]
-	require.NoError(t, keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
+	require.NoError(t, devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
 }
 
 // Verify signature format conversion roundtrip (go-ethereum <-> dcrd)
@@ -1061,9 +1061,9 @@ func TestComputeDevshardHostStatsHash_ValidatedFinishedChangeHash(t *testing.T) 
 	withCounts := []*types.DevshardSettlementHostStats{
 		{SlotId: 0, Missed: 1, Invalid: 0, Cost: 100, RequiredValidations: 10, CompletedValidations: 9, Validated: 4, Finished: 5},
 	}
-	zeroHash, err := keeper.ComputeDevshardHostStatsHash(base)
+	zeroHash, err := devshard.ComputeDevshardHostStatsHash(base)
 	require.NoError(t, err)
-	countedHash, err := keeper.ComputeDevshardHostStatsHash(withCounts)
+	countedHash, err := devshard.ComputeDevshardHostStatsHash(withCounts)
 	require.NoError(t, err)
 	require.NotEqual(t, hex.EncodeToString(zeroHash), hex.EncodeToString(countedHash))
 }
@@ -1075,9 +1075,9 @@ func TestComputeDevshardHostStatsHash_CancelledFailedChangeHash(t *testing.T) {
 	withStrike := []*types.DevshardSettlementHostStats{
 		{SlotId: 0, Missed: 1, Invalid: 0, Cost: 100, RequiredValidations: 10, CompletedValidations: 9, Validated: 7, Finished: 40, Cancelled: 2, Failed: 1},
 	}
-	baseHash, err := keeper.ComputeDevshardHostStatsHash(base)
+	baseHash, err := devshard.ComputeDevshardHostStatsHash(base)
 	require.NoError(t, err)
-	strikeHash, err := keeper.ComputeDevshardHostStatsHash(withStrike)
+	strikeHash, err := devshard.ComputeDevshardHostStatsHash(withStrike)
 	require.NoError(t, err)
 	require.NotEqual(t, hex.EncodeToString(baseHash), hex.EncodeToString(strikeHash))
 }
@@ -1099,13 +1099,13 @@ func TestVerifyDevshardSettlement_SampledAcceptsLegacyInvalidWithoutFinished(t *
 		Sha256:    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		PassCount: types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED,
 	}}
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), approved, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
 	require.NoError(t, err, "older SAMPLED payloads omit finished and must still settle")
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err, "DERIVED still accepts omitted finished")
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
 	require.NoError(t, err)
 
 	unspecified := []*types.DevshardApprovedVersion{{
@@ -1113,7 +1113,7 @@ func TestVerifyDevshardSettlement_SampledAcceptsLegacyInvalidWithoutFinished(t *
 		Binary: "https://example.com/dev.zip",
 		Sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	}}
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), unspecified, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), unspecified, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err, "DERIVED accepts omitted finished")
 }
 
@@ -1129,13 +1129,13 @@ func TestVerifyDevshardSettlement_SampledChecksValidated(t *testing.T) {
 	hostStats[0].Validated = 33
 	msg := buildSettlementTestData(t, escrow, keys, hostStats, 0)
 
-	err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
+	err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED)
 	require.ErrorContains(t, err, "validated count", "SAMPLED extra-checks validated")
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_UNSPECIFIED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_UNSPECIFIED)
 	require.NoError(t, err, "UNSPECIFIED is the old derived path")
 
-	err = keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+	err = devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 	require.NoError(t, err, "DERIVED does not extra-check validated")
 }
 
@@ -1154,7 +1154,7 @@ func TestVerifyDevshardSettlement_FinishedBoundedByCompleted(t *testing.T) {
 		types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED,
 		types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED,
 	} {
-		err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, passCount)
+		err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, passCount)
 		require.NoError(t, err, "finished equal to completed settles for %s", passCount)
 	}
 
@@ -1165,7 +1165,7 @@ func TestVerifyDevshardSettlement_FinishedBoundedByCompleted(t *testing.T) {
 		types.DevshardPassCount_DEVSHARD_PASS_COUNT_SAMPLED,
 		types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED,
 	} {
-		err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, passCount)
+		err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, passCount)
 		require.ErrorContains(t, err, "finished count", "finished above completed is rejected for %s", passCount)
 	}
 }
@@ -1203,7 +1203,7 @@ func TestVerifyDevshardSettlement_Assigned(t *testing.T) {
 				fees = escrow.CreateDevshardFee + tc.assigned*escrow.FeePerNonce
 			}
 			msg := buildSettlementTestDataWithVersion(t, escrow, keys, stats, fees, 10, tc.version)
-			err := keeper.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
+			err := devshard.VerifyDevshardSettlement(escrow, msg, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED)
 			if tc.wantErr == "" {
 				require.NoError(t, err)
 			} else {
@@ -1222,7 +1222,7 @@ func TestVerifyDevshardSettlement_Assigned(t *testing.T) {
 	var decoded types.MsgSettleDevshardEscrow
 	require.NoError(t, decoded.Unmarshal(wire))
 	require.Equal(t, stats, decoded.HostStats)
-	require.NoError(t, keeper.VerifyDevshardSettlement(escrow, &decoded, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
+	require.NoError(t, devshard.VerifyDevshardSettlement(escrow, &decoded, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED))
 	decoded.HostStats[1].Assigned++
-	require.ErrorContains(t, keeper.VerifyDevshardSettlement(escrow, &decoded, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED), "state_root mismatch")
+	require.ErrorContains(t, devshard.VerifyDevshardSettlement(escrow, &decoded, testDevshardEscrowParams(), nil, nil, types.DevshardPassCount_DEVSHARD_PASS_COUNT_DERIVED), "state_root mismatch")
 }

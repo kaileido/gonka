@@ -49,7 +49,7 @@ Each epoch contains several distinct stages managed by the EpochContext in `infe
 
 When the chain reaches the PoC start block height (determined by `IsStartOfPocStage` in EpochContext), the following occurs:
 
-**Chain Side (inference-chain/x/inference/module/module.go)**:
+**Chain Side (inference-chain/x/inference/epoch/end_block.go)**:
 - The `onStartOfPocStage` is triggered in the EndBlock handler
 - A new epoch is created via `CreateEpochGroup`
 - Old inference and PoC data is pruned based on configured thresholds
@@ -97,7 +97,7 @@ When the validation stage begins (determined by `IsStartOfPoCValidationStage`):
 
 At the end of the validation stage (`IsEndOfPoCValidationStage`):
 
-**Weight Calculation (inference-chain/x/inference/module/chainvalidation.go)**:
+**Weight Calculation (inference-chain/x/inference/epoch/chainvalidation.go)**:
 - The `ComputeNewWeights` function processes all submitted batches and validations
 - Current validator weights are retrieved from the active participants
 - PoC validation decisions are made using majority-based logic
@@ -113,7 +113,7 @@ At the end of the validation stage (`IsEndOfPoCValidationStage`):
 
 During `IsSetNewValidatorsStage`:
 
-**Validator Power Updates (inference-chain/x/inference/module/module.go)**:
+**Validator Power Updates (inference-chain/x/inference/epoch/end_block.go)**:
 - The system calls `SetComputeValidators` with computed results
 - This function is implemented in the modified Cosmos SDK staking module
 - New validator set is activated with voting power based on PoC results
@@ -192,10 +192,10 @@ The modified system in `cosmos_changes.md` ensures:
 ## Key Implementation Files
 
 ### Chain-side PoC Management
-- `inference-chain/x/inference/module/module.go` - Main epoch and stage management
-- `inference-chain/x/inference/module/chainvalidation.go` - PoC validation logic
-- `inference-chain/x/inference/keeper/msg_server_submit_poc_batch.go` - Batch submission handler
-- `inference-chain/x/inference/keeper/msg_server_submit_poc_validation.go` - Validation submission handler
+- `inference-chain/x/inference/epoch/end_block.go` and `inference-chain/x/inference/epoch/epoch_stages.go` - Main epoch and stage management
+- `inference-chain/x/inference/epoch/chainvalidation.go` - PoC validation logic
+- `inference-chain/x/inference/poc/msg_server_submit_poc_batch.go` - Batch submission handler
+- `inference-chain/x/inference/poc/msg_server_poc_validations_v2.go` - Validation submission handler
 
 ### API Node Orchestration  
 - `decentralized-api/internal/poc/node_orchestrator.go` - PoC workflow coordination

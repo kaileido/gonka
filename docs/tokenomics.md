@@ -53,13 +53,13 @@ After each epoch, participants can claim their rewards. The rewards consist of t
 1.  **Work Coins:** These are the fees that were put into escrow by the users who made the inference requests.
 2.  **Reward Coins:** These are newly minted coins created through a subsidy mechanism to incentivize network participation.
 
-The process of claiming rewards and the distribution of work and reward coins are handled in `inference-chain/x/inference/keeper/msg_server_claim_rewards.go`. The minting of new reward coins is done by the `MintRewardCoins` function in `inference-chain/x/inference/keeper/payment_handler.go`.
+The process of claiming rewards and the distribution of work and reward coins are handled in `inference-chain/x/inference/settle/claim_rewards.go`. The minting of new reward coins is done by the `MintRewardCoins` function in `inference-chain/x/inference/keeper/payment_handler.go`.
 
 ### Subsidy Mechanism
 
 The number of **Reward Coins** minted in each epoch is not fixed; it is determined by a **Subsidy Mechanism**. This mechanism calculates the total amount of new coins to create based on the total work performed by all participants in that epoch.
 
-This system is designed to incentivize participation, especially in the early stages of the network, and it gradually reduces the number of new coins over time. The specific logic for this calculation can be found in `inference-chain/x/inference/keeper/accountsettle.go`.
+This system is designed to incentivize participation, especially in the early stages of the network, and it gradually reduces the number of new coins over time. The specific logic for this calculation can be found in `inference-chain/x/inference/settle/accountsettle.go`.
 
 ### Distribution of Rewards
 
@@ -69,7 +69,7 @@ Both **Work Coins** and **Reward Coins** are distributed to participants at the 
 
 *   **Reward Coins Distribution**: Reward Coins are distributed proportionally among all contributing participants. The system first calculates the total amount of work done by all participants in an epoch. Then, each participant receives a share of the total Reward Coins that is directly proportional to their contribution to the total work.
 
-This dual reward system ensures that participants are compensated directly for the tasks they perform (Work Coins) and also receive a share of the network's growth and success (Reward Coins). The logic for calculating these amounts for each participant is in the `getSettleAmount` function within `inference-chain/x/inference/keeper/accountsettle.go`.
+This dual reward system ensures that participants are compensated directly for the tasks they perform (Work Coins) and also receive a share of the network's growth and success (Reward Coins). The logic for calculating these amounts for each participant is in the `getSettleAmount` function within `inference-chain/x/inference/settle/accountsettle.go`.
 
 ### Top Miner Rewards
 

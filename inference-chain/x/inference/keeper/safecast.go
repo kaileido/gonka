@@ -24,15 +24,6 @@ func safeUint32FromInt64(v int64) (uint32, error) {
 	return uint32(v), nil
 }
 
-// safeUint64FromInt64 converts int64 to uint64, returning error if the value
-// is negative.
-func safeUint64FromInt64(v int64) (uint64, error) {
-	if v < 0 {
-		return 0, fmt.Errorf("int64 value %d cannot be cast to uint64 (negative)", v)
-	}
-	return uint64(v), nil
-}
-
 // safeUint32FromUint64 converts uint64 to uint32, returning error if the value
 // exceeds MaxUint32.
 func safeUint32FromUint64(v uint64) (uint32, error) {
@@ -49,15 +40,6 @@ func safeInt32FromUint64(v uint64) (int32, error) {
 		return 0, fmt.Errorf("uint64 value %d overflows int32 range [0, %d]", v, uint64(math.MaxInt32))
 	}
 	return int32(v), nil
-}
-
-// safeUint8FromUint32 converts uint32 to uint8, returning error if the value
-// exceeds MaxUint8.
-func safeUint8FromUint32(v uint32) (uint8, error) {
-	if v > math.MaxUint8 {
-		return 0, fmt.Errorf("uint32 value %d overflows uint8 range [0, %d]", v, math.MaxUint8)
-	}
-	return uint8(v), nil
 }
 
 // clampInt32FromInt converts int to int32, clamping to [MinInt32, MaxInt32].

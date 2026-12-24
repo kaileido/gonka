@@ -1,15 +1,16 @@
 package keeper_test
 
 import (
+	"testing"
+	"time"
+
 	"github.com/cometbft/cometbft/crypto/secp256k1"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/google/uuid"
 	keepertest "github.com/productscience/inference/testutil/keeper"
-	keeper2 "github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/assert"
-	"testing"
-	"time"
 )
 
 func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
@@ -197,21 +198,21 @@ func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
 	t.Run("count totals by n epochs and developer backwards not including current epoch", func(t *testing.T) {
 		// current epoch = 3
 		summary := keeper.GetSummaryLastNEpochsByDeveloper(ctx, developer1, 1)
-		assert.Equal(t, keeper2.StatsSummary{
+		assert.Equal(t, settle.StatsSummary{
 			InferenceCount: 1,
 			TokensUsed:     int64(inference2Developer1.CompletionTokenCount + inference2Developer1.PromptTokenCount),
 			ActualCost:     inference2Developer1.ActualCost,
 		}, summary)
 
 		summary = keeper.GetSummaryLastNEpochsByDeveloper(ctx, developer1, 2)
-		assert.Equal(t, keeper2.StatsSummary{
+		assert.Equal(t, settle.StatsSummary{
 			InferenceCount: 2,
 			TokensUsed:     int64(inference2Developer1.CompletionTokenCount + inference2Developer1.PromptTokenCount + inference1Developer1.CompletionTokenCount + inference1Developer1.PromptTokenCount),
 			ActualCost:     inference2Developer1.ActualCost + inference1Developer1.ActualCost,
 		}, summary)
 
 		summary = keeper.GetSummaryLastNEpochsByDeveloper(ctx, developer1, 3)
-		assert.Equal(t, keeper2.StatsSummary{
+		assert.Equal(t, settle.StatsSummary{
 			InferenceCount: 2,
 			TokensUsed:     int64(inference2Developer1.CompletionTokenCount + inference2Developer1.PromptTokenCount + inference1Developer1.CompletionTokenCount + inference1Developer1.PromptTokenCount),
 			ActualCost:     inference2Developer1.ActualCost + inference1Developer1.ActualCost,
@@ -220,7 +221,7 @@ func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
 
 	t.Run("count totals by n epochs backwards not including current epoch", func(t *testing.T) {
 		inferences := []types.Inference{inference1Developer1, inference2Developer1, inference1Developer2}
-		expectedSum := keeper2.StatsSummary{}
+		expectedSum := settle.StatsSummary{}
 		for _, inf := range inferences {
 			expectedSum.InferenceCount++
 			expectedSum.ActualCost += inf.ActualCost
@@ -231,7 +232,7 @@ func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
 		assert.Equal(t, expectedSum, summary)
 
 		summary = keeper.GetSummaryLastNEpochs(ctx, 1)
-		assert.Equal(t, keeper2.StatsSummary{
+		assert.Equal(t, settle.StatsSummary{
 			InferenceCount: 1,
 			TokensUsed:     int64(inference2Developer1.PromptTokenCount + inference2Developer1.CompletionTokenCount),
 			ActualCost:     inference2Developer1.ActualCost,
@@ -240,7 +241,7 @@ func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
 
 	t.Run("count totals by time", func(t *testing.T) {
 		inferences := []types.Inference{inference1Developer1, inference2Developer1, inference1Developer2, inference2Developer2}
-		expectedSum := keeper2.StatsSummary{}
+		expectedSum := settle.StatsSummary{}
 		for _, inf := range inferences {
 			expectedSum.InferenceCount++
 			expectedSum.ActualCost += inf.ActualCost
@@ -266,11 +267,11 @@ func TestDeveloperStats_MultipleDevs_MultipleEpochs(t *testing.T) {
 
 	t.Run("count tokens per model", func(t *testing.T) {
 		inferences := []types.Inference{inference1Developer1, inference2Developer1, inference1Developer2, inference2Developer2}
-		expectedStats := make(map[string]keeper2.StatsSummary)
+		expectedStats := make(map[string]settle.StatsSummary)
 		for _, inf := range inferences {
 			stat, ok := expectedStats[inf.Model]
 			if !ok {
-				stat = keeper2.StatsSummary{}
+				stat = settle.StatsSummary{}
 			}
 			stat.InferenceCount++
 			stat.ActualCost += inf.ActualCost
@@ -445,7 +446,7 @@ func TestDeveloperStats_OneDev(t *testing.T) {
 		assert.NoError(t, keeper.SetDeveloperStats(ctx, inference))
 		assert.NoError(t, keeper.SetDeveloperStats(ctx, inference2))
 
-		expectedSummary := keeper2.StatsSummary{
+		expectedSummary := settle.StatsSummary{
 			InferenceCount: 1,
 			TokensUsed:     int64(inference2.PromptTokenCount + inference2.CompletionTokenCount),
 			ActualCost:     inference2.ActualCost,

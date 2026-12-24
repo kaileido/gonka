@@ -1,6 +1,7 @@
 package keeper
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"math/bits"
@@ -33,4 +34,18 @@ func CalculateWorkCoinsDistribution(gross map[string]uint64, rateBps uint32) (ma
 		return nil, 0, fmt.Errorf("work coin distribution does not balance")
 	}
 	return net, totalBurn, nil
+}
+
+func (k Keeper) ApplyWorkCoinsBurn(ctx context.Context, gross map[string]uint64, rateBps uint32) (map[string]uint64, error) {
+	if rateBps == 0 {
+		return gross, nil
+	}
+	net, burn, err := CalculateWorkCoinsDistribution(gross, rateBps)
+	if err != nil {
+		return nil, err
+	}
+	if err := k.BurnModuleCoins(ctx, int64(burn), "devshard_work_coins"); err != nil {
+		return nil, err
+	}
+	return net, nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 
+	"github.com/productscience/inference/x/inference/devshard"
 	"github.com/productscience/inference/x/inference/keeper"
 	"github.com/productscience/inference/x/inference/types"
 )
@@ -233,7 +234,7 @@ func TestSettleDevshardEscrow_WarmKeyGrantLookup(t *testing.T) {
 	_, err := k.StoreDevshardEscrow(ctx, &escrow, 1)
 	require.NoError(t, err)
 
-	quorum := keeper.DevshardQuorumFor(len(slots))
+	quorum := devshard.DevshardQuorumFor(len(slots))
 	warmKeys, warmAddrs := generateDevshardKeys(t, 1)
 	keys[quorum-1] = warmKeys[0]
 	msg := buildSettlementTestData(t, escrow, keys, makeHostStats(len(slots), 100_000_000), 0)
@@ -1164,4 +1165,50 @@ func TestSettleDevshardEscrow_AssignedExcludesServiceNonces(t *testing.T) {
 	stored, found := k.GetDevshardEscrow(ctx, escrow.Id)
 	require.True(t, found)
 	require.True(t, stored.Settled)
+}
+
+// Test flow:
+//  1. Settle a current-epoch escrow whose hosts are all active participants, so every payout goes through AddToCoinBalance.
+//  2. Record the gas the settle handler consumed and the event types it emitted in order.
+//  3. The gas and the ordered event types equal the values the handler produced before the devshard unit was split out.
+func TestSettleDevshardEscrow_GasAndEventsOfCurrentEpochSettlement(t *testing.T) {
+	k, ms, ctx, mocks := setupDevshardEscrowTest(t)
+	sdk.GetConfig().SetBech32PrefixForAccount("gonka", "gonka")
+
+	keys := make([]*dcrdsecp.PrivateKey, int(types.DefaultDevshardGroupSize))
+	slots := make([]string, int(types.DefaultDevshardGroupSize))
+	for i := 0; i < int(types.DefaultDevshardGroupSize); i++ {
+		key, err := dcrdsecp.GeneratePrivateKey()
+		require.NoError(t, err)
+		keys[i] = key
+		slots[i] = cosmosAddressFromDcrdKey(key).String()
+		setParticipantForDevshardTest(t, k, ctx, slots[i])
+	}
+	require.NoError(t, k.SetEffectiveEpochIndex(ctx, 5))
+	setActiveParticipantsForDevshardTest(t, k, ctx, 5, slots...)
+
+	creator := sdk.AccAddress(make([]byte, 20))
+	creator[0] = 0xAA
+	escrow := types.DevshardEscrow{Id: 1, Creator: creator.String(), Amount: 7_000_000_000, Slots: slots, EpochIndex: 5}
+	_, err := k.StoreDevshardEscrow(ctx, &escrow, 1)
+	require.NoError(t, err)
+	msg := buildSettlementTestData(t, escrow, keys, makeHostStats(int(types.DefaultDevshardGroupSize), 100_000_000), 200_000_000)
+	mocks.BankKeeper.EXPECT().
+		SendCoinsFromModuleToAccount(gomock.Any(), types.ModuleName, creator, gomock.Any(), gomock.Eq("devshard_escrow_refund")).
+		Return(nil)
+	mocks.BankKeeper.EXPECT().
+		LogSubAccountTransaction(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+	const expectedGasConsumed = uint64(526679)
+	gasBefore := ctx.GasMeter().GasConsumed()
+	eventsBefore := len(ctx.EventManager().Events())
+
+	_, err = ms.SettleDevshardEscrow(ctx, msg)
+	require.NoError(t, err)
+
+	var eventTypes []string
+	for _, event := range ctx.EventManager().Events()[eventsBefore:] {
+		eventTypes = append(eventTypes, event.Type)
+	}
+	require.Equal(t, expectedGasConsumed, ctx.GasMeter().GasConsumed()-gasBefore)
+	require.Equal(t, []string{"devshard_escrow_settled"}, eventTypes)
 }

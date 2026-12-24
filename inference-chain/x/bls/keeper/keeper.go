@@ -22,6 +22,7 @@ type (
 		storeService store.KVStoreService
 		logger       log.Logger
 		hooksState   *blsHooksState
+		limits       BlockLimits
 
 		// the address capable of executing a MsgUpdateParams message. Typically, this
 		// should be the x/gov module account.
@@ -39,7 +40,7 @@ func NewKeeper(
 	storeService store.KVStoreService,
 	logger log.Logger,
 	authority string,
-
+	opts ...Option,
 ) Keeper {
 	if _, err := sdk.AccAddressFromBech32(authority); err != nil {
 		//nolint:forbidigo
@@ -47,13 +48,18 @@ func NewKeeper(
 		panic(fmt.Sprintf("invalid authority address: %s", authority))
 	}
 
-	return Keeper{
+	k := Keeper{
 		cdc:          cdc,
 		storeService: storeService,
 		authority:    authority,
 		logger:       logger,
 		hooksState:   &blsHooksState{},
 	}
+	for _, opt := range opts {
+		opt(&k)
+	}
+
+	return k
 }
 
 // GetAuthority returns the module's authority.

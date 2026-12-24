@@ -1,0 +1,33 @@
+name: Lint replayd
+on:
+  push:
+    branches:
+      - main
+      - upgrade-v**
+  pull_request:
+    paths:
+      - "replayd/**"
+      - "inference-chain/**"
+      - ".github/workflows/replayd_lint.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  golangci:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: replayd/go.mod
+          cache-dependency-path: |
+            replayd/go.sum
+            inference-chain/go.sum
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
+          working-directory: replayd
+          args: --timeout=15m

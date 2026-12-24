@@ -9,12 +9,6 @@ import (
 	"github.com/cosmos/gogoproto/proto"
 )
 
-func EmptyPrefixStore(ctx context.Context, k *Keeper) *prefix.Store {
-	storeAdapter := runtime.KVStoreAdapter(k.storeService.OpenKVStore(ctx))
-	store := prefix.NewStore(storeAdapter, []byte{})
-	return &store
-}
-
 func PrefixStore(ctx context.Context, k *Keeper, keyPrefix []byte) *prefix.Store {
 	storeAdapter := runtime.KVStoreAdapter(k.storeService.OpenKVStore(ctx))
 	store := prefix.NewStore(storeAdapter, keyPrefix)

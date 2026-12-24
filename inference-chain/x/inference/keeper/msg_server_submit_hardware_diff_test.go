@@ -6,6 +6,7 @@ import (
 
 	"github.com/productscience/inference/testutil"
 	"github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/ops"
 	"github.com/productscience/inference/x/inference/types"
 	"github.com/stretchr/testify/require"
 
@@ -228,34 +229,34 @@ func TestHardwareNodesUnchanged(t *testing.T) {
 		Hardware: []*types.Hardware{{Type: "GPU", Count: 2}}}
 
 	// Both empty: equal.
-	require.True(t, keeper.HardwareNodesUnchanged(nil, nil))
-	require.True(t, keeper.HardwareNodesUnchanged([]*types.HardwareNode{}, []*types.HardwareNode{}))
+	require.True(t, ops.HardwareNodesUnchanged(nil, nil))
+	require.True(t, ops.HardwareNodesUnchanged([]*types.HardwareNode{}, []*types.HardwareNode{}))
 
 	// Identical content, identical order.
-	require.True(t, keeper.HardwareNodesUnchanged(
+	require.True(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2}, []*types.HardwareNode{n1, n2}))
 
 	// Different lengths.
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1}, []*types.HardwareNode{n1, n2}))
 
 	// Operational field differs: detected.
 	n2DiffStatus := &types.HardwareNode{LocalId: "n2", Status: types.HardwareNodeStatus_INFERENCE,
 		Models: n2.Models, Host: n2.Host, Port: n2.Port, Hardware: n2.Hardware}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2DiffStatus}, []*types.HardwareNode{n1, n2}))
 
 	// Models reordered: detected (slices.Equal is positional).
 	n2DiffModels := &types.HardwareNode{LocalId: "n2", Status: n2.Status,
 		Models: []string{"model2"}, Host: n2.Host, Port: n2.Port, Hardware: n2.Hardware}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2DiffModels}, []*types.HardwareNode{n1, n2}))
 
 	// Hardware count differs: detected.
 	n2DiffHW := &types.HardwareNode{LocalId: "n2", Status: n2.Status,
 		Models: n2.Models, Host: n2.Host, Port: n2.Port,
 		Hardware: []*types.Hardware{{Type: "GPU", Count: 4}}}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2DiffHW}, []*types.HardwareNode{n1, n2}))
 
 	// Version differs: detected (must persist so DAPI and chain agree).
@@ -265,17 +266,17 @@ func TestHardwareNodesUnchanged(t *testing.T) {
 	n2VerB := &types.HardwareNode{LocalId: "n2", Status: n2.Status,
 		Models: n2.Models, Host: n2.Host, Port: n2.Port, Hardware: n2.Hardware,
 		Version: "v2"}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2VerA}, []*types.HardwareNode{n1, n2VerB}),
 		"version-only change must count as a change")
 
 	n2DiffHost := &types.HardwareNode{LocalId: "n2", Status: n2.Status,
 		Models: n2.Models, Host: "other", Port: n2.Port, Hardware: n2.Hardware}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2DiffHost}, []*types.HardwareNode{n1, n2}))
 	n2DiffPort := &types.HardwareNode{LocalId: "n2", Status: n2.Status,
 		Models: n2.Models, Host: n2.Host, Port: "9999", Hardware: n2.Hardware}
-	require.False(t, keeper.HardwareNodesUnchanged(
+	require.False(t, ops.HardwareNodesUnchanged(
 		[]*types.HardwareNode{n1, n2DiffPort}, []*types.HardwareNode{n1, n2}))
 }
 

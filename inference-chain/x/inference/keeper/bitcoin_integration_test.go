@@ -10,6 +10,7 @@ import (
 
 	keepertest "github.com/productscience/inference/testutil/keeper"
 	"github.com/productscience/inference/x/inference/keeper"
+	"github.com/productscience/inference/x/inference/settle"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -95,14 +96,14 @@ func TestBitcoinRewardIntegration_RewardCalculationFunctions(t *testing.T) {
 
 	t.Run("Test epoch reward calculation", func(t *testing.T) {
 		// Test the CalculateFixedEpochReward function directly
-		epochReward, _ := keeper.CalculateFixedEpochReward(0, 100000, params.BitcoinRewardParams.DecayRate)
+		epochReward, _ := settle.CalculateFixedEpochReward(0, 100000, params.BitcoinRewardParams.DecayRate)
 		require.Equal(t, uint64(100000), epochReward, "Epoch 0 should return initial reward")
 
 		// Test decay after some epochs
-		epochReward10, _ := keeper.CalculateFixedEpochReward(10, 100000, params.BitcoinRewardParams.DecayRate)
+		epochReward10, _ := settle.CalculateFixedEpochReward(10, 100000, params.BitcoinRewardParams.DecayRate)
 		require.Less(t, epochReward10, uint64(100000), "Epoch 10 should have lower reward due to decay")
 
-		epochReward100, _ := keeper.CalculateFixedEpochReward(100, 100000, params.BitcoinRewardParams.DecayRate)
+		epochReward100, _ := settle.CalculateFixedEpochReward(100, 100000, params.BitcoinRewardParams.DecayRate)
 		require.Less(t, epochReward100, epochReward10, "Epoch 100 should have lower reward than epoch 10")
 	})
 
@@ -142,13 +143,13 @@ func TestBitcoinRewardIntegration_RewardCalculationFunctions(t *testing.T) {
 		}
 
 		// Test GetParticipantPoCWeight function
-		weight1 := keeper.GetParticipantPoCWeight("participant1", epochGroupData)
+		weight1 := settle.GetParticipantPoCWeight("participant1", epochGroupData)
 		require.Equal(t, uint64(1000), weight1, "Participant1 should have correct PoC weight")
 
-		weight2 := keeper.GetParticipantPoCWeight("participant2", epochGroupData)
+		weight2 := settle.GetParticipantPoCWeight("participant2", epochGroupData)
 		require.Equal(t, uint64(2000), weight2, "Participant2 should have correct PoC weight")
 
-		weightNonExistent := keeper.GetParticipantPoCWeight("nonexistent", epochGroupData)
+		weightNonExistent := settle.GetParticipantPoCWeight("nonexistent", epochGroupData)
 		require.Equal(t, uint64(0), weightNonExistent, "Non-existent participant should have zero weight")
 	})
 }
@@ -223,14 +224,14 @@ func TestBitcoinRewardIntegration_DistributionLogic(t *testing.T) {
 	t.Run("Test Bitcoin reward distribution calculation", func(t *testing.T) {
 		t.Skip("TOFIX: must use original weight (fullWeight) as denominator but after power cap applied to numerator")
 		// Create settle parameters for supply cap checking
-		settleParams := &keeper.SettleParameters{
+		settleParams := &settle.SettleParameters{
 			TotalSubsidyPaid:   100000,             // Already paid 100K coins
 			TotalSubsidySupply: 600000000000000000, // 600M total supply cap (600 * 10^15)
 		}
 
 		// Test GetBitcoinSettleAmounts function
 		logger := log.NewTestLogger(t)
-		settleResults, bitcoinResult, err := keeper.GetBitcoinSettleAmounts(participants, epochGroupData, params.BitcoinRewardParams, params.ValidationParams, settleParams, nil, logger)
+		settleResults, bitcoinResult, err := settle.GetBitcoinSettleAmounts(participants, epochGroupData, params.BitcoinRewardParams, params.ValidationParams, settleParams, nil, logger)
 		require.NoError(t, err, "Bitcoin settle amounts calculation should succeed")
 		require.Len(t, settleResults, 2, "Should have settle results for both participants")
 
@@ -239,7 +240,7 @@ func TestBitcoinRewardIntegration_DistributionLogic(t *testing.T) {
 		require.Equal(t, uint64(25), bitcoinResult.EpochNumber, "Bitcoin result should have correct epoch number")
 
 		// Create map for easier testing
-		settleMap := make(map[string]*keeper.SettleResult)
+		settleMap := make(map[string]*settle.SettleResult)
 		for _, result := range settleResults {
 			settleMap[result.Settle.Participant] = result
 		}
@@ -341,7 +342,7 @@ func TestBitcoinRewardIntegration_Phase2Stubs(t *testing.T) {
 
 	t.Run("Test utilization bonus stubs return 1.0", func(t *testing.T) {
 		// Test CalculateUtilizationBonuses function (Phase 2 stub)
-		bonuses := keeper.CalculateUtilizationBonuses(participants, epochGroupData)
+		bonuses := settle.CalculateUtilizationBonuses(participants, epochGroupData)
 		require.NotNil(t, bonuses, "Utilization bonuses should not be nil")
 		require.Len(t, bonuses, 1, "Should have bonus entry for participant")
 		require.Equal(t, decimal.NewFromInt(1), bonuses["participant1"], "Phase 1 stub should return 1.0 multiplier")
@@ -349,7 +350,7 @@ func TestBitcoinRewardIntegration_Phase2Stubs(t *testing.T) {
 
 	t.Run("Test coverage bonus stubs return 1.0", func(t *testing.T) {
 		// Test CalculateModelCoverageBonuses function (Phase 2 stub)
-		bonuses := keeper.CalculateModelCoverageBonuses(participants, epochGroupData)
+		bonuses := settle.CalculateModelCoverageBonuses(participants, epochGroupData)
 		require.NotNil(t, bonuses, "Coverage bonuses should not be nil")
 		require.Len(t, bonuses, 1, "Should have bonus entry for participant")
 		require.Equal(t, decimal.NewFromInt(1), bonuses["participant1"], "Phase 1 stub should return 1.0 multiplier")
@@ -357,14 +358,14 @@ func TestBitcoinRewardIntegration_Phase2Stubs(t *testing.T) {
 
 	t.Run("Test MLNode assignment stubs return empty", func(t *testing.T) {
 		// Test GetMLNodeAssignments function (Phase 2 stub)
-		assignments := keeper.GetMLNodeAssignments("participant1", epochGroupData)
+		assignments := settle.GetMLNodeAssignments("participant1", epochGroupData)
 		require.NotNil(t, assignments, "MLNode assignments should not be nil")
 		require.Len(t, assignments, 0, "Phase 1 stub should return empty assignments")
 	})
 
 	t.Run("Test bonus integration in PoC weight calculation", func(t *testing.T) {
 		// Test that GetParticipantPoCWeight applies bonuses correctly (should be 1.0 in Phase 1)
-		weight := keeper.GetParticipantPoCWeight("participant1", epochGroupData)
+		weight := settle.GetParticipantPoCWeight("participant1", epochGroupData)
 		require.Equal(t, uint64(1000), weight, "PoC weight should be base weight (1000) * 1.0 * 1.0 = 1000")
 	})
 }

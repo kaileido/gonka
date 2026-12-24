@@ -1,38 +1,37 @@
 package cmd
 
 import (
+	"time"
+
 	cmtcfg "github.com/cometbft/cometbft/config"
 	serverconfig "github.com/cosmos/cosmos-sdk/server/config"
-	sdk "github.com/cosmos/cosmos-sdk/types"
 
 	"github.com/productscience/inference/app"
+	"github.com/productscience/inference/stream"
 )
 
+// The RPC limits are the CometBFT fork's defaults, written out so that a fork bump cannot change the limits of homes created later.
+// See profiles/README.md for the reason to keep each value.
 const (
-	CoinType = 1200
+	rpcMaxOpenConnections         = 900
+	rpcMaxSubscriptionClients     = 100
+	rpcMaxBodyBytes               = 1_000_000
+	rpcMaxHeaderBytes             = 1 << 20
+	rpcMaxConcurrentHeavyRequests = 8
+	rpcHeavyRequestTimeout        = 10 * time.Second
 )
-
-func initSDKConfig() {
-	// Set prefixes
-	accountPubKeyPrefix := app.AccountAddressPrefix + "pub"
-	validatorAddressPrefix := app.AccountAddressPrefix + "valoper"
-	validatorPubKeyPrefix := app.AccountAddressPrefix + "valoperpub"
-	consNodeAddressPrefix := app.AccountAddressPrefix + "valcons"
-	consNodePubKeyPrefix := app.AccountAddressPrefix + "valconspub"
-
-	// Set and seal config
-	config := sdk.GetConfig()
-	config.SetCoinType(CoinType) // TODO: change to custom coin type
-	config.SetBech32PrefixForAccount(app.AccountAddressPrefix, accountPubKeyPrefix)
-	config.SetBech32PrefixForValidator(validatorAddressPrefix, validatorPubKeyPrefix)
-	config.SetBech32PrefixForConsensusNode(consNodeAddressPrefix, consNodePubKeyPrefix)
-	config.Seal()
-}
 
 // initCometBFTConfig helps to override default CometBFT Config values.
 // return cmtcfg.DefaultConfig if no custom configuration is required for the application.
 func initCometBFTConfig() *cmtcfg.Config {
 	cfg := cmtcfg.DefaultConfig()
+	cfg.DBBackend = app.DefaultDBBackend
+	cfg.RPC.MaxOpenConnections = rpcMaxOpenConnections
+	cfg.RPC.MaxSubscriptionClients = rpcMaxSubscriptionClients
+	cfg.RPC.MaxBodyBytes = rpcMaxBodyBytes
+	cfg.RPC.MaxHeaderBytes = rpcMaxHeaderBytes
+	cfg.RPC.MaxConcurrentHeavyRequests = rpcMaxConcurrentHeavyRequests
+	cfg.RPC.HeavyRequestTimeout = rpcHeavyRequestTimeout
 
 	// devshardd keeps one WebSocket and five queries on it: NewBlock, the two
 	// escrow filters, and the two warm-key filters. The Comet default of 5
@@ -40,10 +39,6 @@ func initCometBFTConfig() *cmtcfg.Config {
 	// queries stay on the socket. A node that already has config.toml keeps
 	// its file; set rpc.max_subscriptions_per_client there too.
 	cfg.RPC.MaxSubscriptionsPerClient = 10
-
-	// these values put a higher strain on node memory
-	// cfg.P2P.MaxNumInboundPeers = 100
-	// cfg.P2P.MaxNumOutboundPeers = 40
 
 	return cfg
 }
@@ -54,6 +49,8 @@ func initAppConfig() (string, interface{}) {
 	// The following code snippet is just for reference.
 	type CustomAppConfig struct {
 		serverconfig.Config `mapstructure:",squash"`
+
+		Stream stream.Config `mapstructure:"stream"`
 	}
 
 	// Optionally allow the chain developer to overwrite the SDK's default
@@ -72,13 +69,17 @@ func initAppConfig() (string, interface{}) {
 	//
 	// In tests, we set the min gas prices to 0.
 	// srvCfg.MinGasPrices = "0stake"
-	// srvCfg.BaseConfig.IAVLDisableFastNode = true // disable fastnode by default
+	srvCfg.AppDBBackend = app.DefaultDBBackend
+	srvCfg.IAVLDisableFastNode = false
+	srvCfg.IAVLCacheSize = app.DefaultIAVLCacheSize
+	srvCfg.QueryGasLimit = app.DefaultQueryGasLimit
 
 	customAppConfig := CustomAppConfig{
 		Config: *srvCfg,
+		Stream: stream.DefaultConfig(),
 	}
 
-	customAppTemplate := serverconfig.DefaultConfigTemplate
+	customAppTemplate := serverconfig.DefaultConfigTemplate + stream.ConfigTemplate
 	// Edit the default template file
 	//
 	// customAppTemplate := serverconfig.DefaultConfigTemplate + `

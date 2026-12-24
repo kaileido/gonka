@@ -34,7 +34,6 @@ import (
 	blskeeper "github.com/productscience/inference/x/bls/keeper"
 	blstypes "github.com/productscience/inference/x/bls/types"
 	"github.com/productscience/inference/x/inference/keeper"
-	inference "github.com/productscience/inference/x/inference/module"
 	"github.com/productscience/inference/x/inference/types"
 )
 
@@ -129,14 +128,10 @@ type InferenceMocks struct {
 }
 
 func (mocks *InferenceMocks) StubForInitGenesis(ctx context.Context) {
-	// Enable duplicate denom registration tolerance for tests that call InitGenesis
-	inference.IgnoreDuplicateDenomRegistration = true
 	mocks.StubForInitGenesisWithValidators(ctx, []stakingtypes.Validator{})
 }
 
 func (mocks *InferenceMocks) StubForInitGenesisWithValidators(ctx context.Context, validators []stakingtypes.Validator) {
-	inference.IgnoreDuplicateDenomRegistration = true
-
 	mocks.AccountKeeper.EXPECT().GetModuleAccount(ctx, types.PreProgrammedSaleAccName)
 	mocks.AccountKeeper.EXPECT().GetModuleAccount(ctx, types.BridgeEscrowAccName)
 	// Kind of pointless to test the exact amount of coins minted, it'd just be a repeat of the code

@@ -12,14 +12,17 @@ import (
 	"github.com/productscience/inference/x/inference/types"
 )
 
-// GetMustBeValidatedInferencesForTesting exposes the unexported handler method
-// for direct unit testing of validation-sampling overflow behaviour.
-func GetMustBeValidatedInferencesForTesting(ms types.MsgServer, ctx sdk.Context, msg *types.MsgClaimRewards) ([]string, error) {
-	return ms.(*msgServer).getMustBeValidatedInferences(ctx, msg)
+func PruneDevshardForTesting(k Keeper, ctx sdk.Context, currentEpoch int64) error {
+	params, err := k.GetParams(ctx)
+	if err != nil {
+		return err
+	}
+	return PruneDevshardWithParamsForTesting(k, ctx, params, currentEpoch)
 }
 
-func CheckPoCV2StoreCommitRecheckOverlapForTesting(k Keeper, ctx sdk.Context, msg *types.MsgPoCV2StoreCommit) error {
-	return k.checkPoCV2StoreCommitRecheckOverlap(ctx, msg)
+func PruneDevshardWithParamsForTesting(k Keeper, ctx sdk.Context, params types.Params, currentEpoch int64) error {
+	unit := k.settleUnit()
+	return unit.GetDevshardPruner(params).Prune(ctx, unit, currentEpoch)
 }
 
 func (k *Keeper) SetLoggerForTesting(logger log.Logger) {
@@ -31,7 +34,7 @@ func SetRawStoreBytesForTesting(k Keeper, ctx context.Context, key, bz []byte) e
 }
 
 func SetPoCV2StoreCommitRawBytesForTesting(k Keeper, ctx sdk.Context, startHeight int64, addr sdk.AccAddress, modelID string, bz []byte) error {
-	pk := pocV2StoreCommitKey(startHeight, addr, modelID)
+	pk := collections.Join3(startHeight, addr, modelID)
 	keyBz, err := collections.EncodeKeyWithPrefix(
 		types.PoCV2StoreCommitPrefix,
 		collections.TripleKeyCodec(collections.Int64Key, sdk.AccAddressKey, collections.StringKey),

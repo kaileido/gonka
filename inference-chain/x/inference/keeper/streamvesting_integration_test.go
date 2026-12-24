@@ -73,7 +73,6 @@ func setupRealStreamVestingKeepers(t testing.TB) (sdk.Context, keeper.Keeper, st
 		runtime.NewKVStoreService(streamvestingStoreKey),
 		keepertest.PrintlnLogger{},
 		authorityBech32,
-		nil,                   // bank keeper
 		bookkeepingBankKeeper, // bank escrow keeper
 	)
 

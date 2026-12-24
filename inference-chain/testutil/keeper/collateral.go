@@ -76,7 +76,6 @@ func CollateralKeeperWithMockAndProvider(
 		runtime.NewKVStoreService(storeKey),
 		log.NewNopLogger(),
 		authority.String(),
-		nil,
 		bankKeeper,
 	)
 	if collateralProvider != nil {

@@ -15,7 +15,7 @@ import (
 // The CLI offers the sign modes the node accepts: DIRECT, DIRECT_AUX and
 // LEGACY_AMINO_JSON. The client context is built the way NewRootCmd builds it.
 func TestClientContext_SignModesMatchNode(t *testing.T) {
-	initSDKConfig()
+	app.ConfigureSDK()
 
 	var clientCtx client.Context
 	require.NoError(t, depinject.Inject(

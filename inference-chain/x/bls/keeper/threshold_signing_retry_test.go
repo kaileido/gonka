@@ -124,16 +124,12 @@ func TestProcessThresholdSigningDeadlines_ProcessesOverdueRequests(t *testing.T)
 }
 
 func TestProcessThresholdSigningDeadlines_RespectsPerBlockLimit(t *testing.T) {
-	k, ctx := setupBlsKeeperForRetryTests(t)
+	const expiredRequestsPerBlock = 2
+
+	k, ctx := setupBlsKeeperForRetryTests(t, WithBlockLimits(BlockLimits{MaxExpiredRequests: expiredRequestsPerBlock}))
 	epochID := uint64(404)
 	setSignedEpochForRetryTests(t, k, ctx, epochID)
 	setMaxSigningAttemptsForRetryTests(t, k, ctx, 1)
-
-	originalMax := maxExpiredRequestsPerBlock
-	maxExpiredRequestsPerBlock = 2
-	defer func() {
-		maxExpiredRequestsPerBlock = originalMax
-	}()
 
 	requestIDs := make([][]byte, 0, 3)
 	var deadlineBlockHeight int64
@@ -170,8 +166,8 @@ func TestProcessThresholdSigningDeadlines_RespectsPerBlockLimit(t *testing.T) {
 		}
 	}
 
-	require.Equal(t, int(maxExpiredRequestsPerBlock), expiredCount)
-	require.Equal(t, len(requestIDs)-int(maxExpiredRequestsPerBlock), collectingCount)
+	require.Equal(t, expiredRequestsPerBlock, expiredCount)
+	require.Equal(t, len(requestIDs)-expiredRequestsPerBlock, collectingCount)
 
 	nextBlockCtx := expiryCtx.WithBlockHeight(expiryCtx.BlockHeight() + 1)
 	require.NoError(t, k.ProcessThresholdSigningDeadlines(nextBlockCtx))
@@ -184,16 +180,10 @@ func TestProcessThresholdSigningDeadlines_RespectsPerBlockLimit(t *testing.T) {
 }
 
 func TestProcessThresholdSigningDeadlines_MalformedKeyCleanedAndDoesNotBypassLimit(t *testing.T) {
-	k, ctx := setupBlsKeeperForRetryTests(t)
+	k, ctx := setupBlsKeeperForRetryTests(t, WithBlockLimits(BlockLimits{MaxExpiredRequests: 1}))
 	epochID := uint64(405)
 	setSignedEpochForRetryTests(t, k, ctx, epochID)
 	setMaxSigningAttemptsForRetryTests(t, k, ctx, 1)
-
-	originalMax := maxExpiredRequestsPerBlock
-	maxExpiredRequestsPerBlock = 1
-	defer func() {
-		maxExpiredRequestsPerBlock = originalMax
-	}()
 
 	signingData := makeSigningDataForRetryTests(epochID, 26)
 	require.NoError(t, k.RequestThresholdSignature(ctx, signingData))
@@ -737,7 +727,7 @@ func makeSigningDataForRetryTests(epochID uint64, marker byte) types.SigningData
 	}
 }
 
-func setupBlsKeeperForRetryTests(t *testing.T) (Keeper, sdk.Context) {
+func setupBlsKeeperForRetryTests(t *testing.T, opts ...Option) (Keeper, sdk.Context) {
 	t.Helper()
 
 	storeKey := storetypes.NewKVStoreKey(types.StoreKey)
@@ -756,6 +746,7 @@ func setupBlsKeeperForRetryTests(t *testing.T) (Keeper, sdk.Context) {
 		runtime.NewKVStoreService(storeKey),
 		log.NewNopLogger(),
 		authority.String(),
+		opts...,
 	)
 
 	ctx := sdk.NewContext(stateStore, cmtproto.Header{}, false, log.NewNopLogger())
