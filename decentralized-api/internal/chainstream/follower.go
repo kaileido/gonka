@@ -4,6 +4,7 @@ package chainstream
 import (
 	"bytes"
 	"context"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,9 @@ type Clock interface {
 
 // Follower keeps the last block readd streamed and the query answers that are still current; it stays unused until the stream and the node gave one height with the same hash.
 type Follower struct {
-	source *docs.ReaddSource
-	clock  Clock
+	source          *docs.ReaddSource
+	blockResultsURL string
+	clock           Clock
 
 	mu           sync.Mutex
 	dependencies *docs.Dependencies
@@ -71,11 +73,16 @@ func New(readdURL string, clock Clock) (*Follower, error) {
 	if err != nil {
 		return nil, err
 	}
+	blockResultsURL, err := url.JoinPath(readdURL, blockResultsPath)
+	if err != nil {
+		return nil, err
+	}
 	return &Follower{
-		source:       source,
-		clock:        clock,
-		dependencies: docs.NewDependencies(queryPrefixes),
-		entries:      make(map[entryKey]entry),
+		source:          source,
+		blockResultsURL: blockResultsURL,
+		clock:           clock,
+		dependencies:    docs.NewDependencies(queryPrefixes),
+		entries:         make(map[entryKey]entry),
 	}, nil
 }
 

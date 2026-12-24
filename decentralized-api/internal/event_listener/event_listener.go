@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -66,6 +67,7 @@ type EventListener struct {
 	hostStore     HostEventStore
 	hostDataDir   string
 	follower      *chainstream.Follower
+	blocks        *blockSource
 }
 
 type EventListenerOption func(*EventListener)
@@ -114,7 +116,7 @@ func WithOnNewBlockHeader(fn func(chainphase.BlockInfo)) EventListenerOption {
 	}
 }
 
-// WithFollower runs follower next to the websocket and tells it which blocks the node announced.
+// WithFollower takes blocks from follower first and keeps the websocket as standby; a nil follower changes nothing.
 func WithFollower(follower *chainstream.Follower) EventListenerOption {
 	return func(el *EventListener) {
 		el.follower = follower
@@ -181,6 +183,10 @@ func NewEventListener(
 	if bo.tmClient != nil {
 		bo.results = newBlockResultsCache(bo.tmClient, blockResultsCacheSize)
 	}
+	if el.follower != nil {
+		el.blocks = newBlockSource(bo.tmClient, el.follower, docs.SystemClock{})
+		bo.tmClient, bo.results = el.blocks, el.blocks.results
+	}
 	if el.hostEvents != nil {
 		el.feed = newHostEventFeed(el)
 		bo.feedNotify = el.feed.notify
@@ -232,8 +238,16 @@ func (el *EventListener) Start(ctx context.Context) {
 	if el.feed != nil {
 		go el.feed.Run(ctx)
 	}
-	if el.follower != nil {
-		go el.follower.Follow(ctx, func(docs.CommitEvent) {})
+	if el.blocks != nil {
+		el.blocks.queue = blockEventQueue.In
+		followCtx, stopFollowing := context.WithCancel(ctx)
+		var following sync.WaitGroup
+		// A send to the closed block queue panics, so the follower ends first.
+		defer following.Wait()
+		defer stopFollowing()
+		following.Go(func() {
+			el.follower.Follow(followCtx, func(event docs.CommitEvent) { el.blocks.fromStream(followCtx, event) })
+		})
 	}
 
 	el.listen(ctx, blockEventQueue, el.blockObserver.Queue)
@@ -329,12 +343,11 @@ func (el *EventListener) listen(ctx context.Context, blockQueue, mainQueue *Unbo
 
 			if isNewBlockTypeComparison {
 				logging.Info("Event classified as NewBlock", types.EventProcessing, "ID", event.ID, "subscription_query", event.Result.Query, "result_data_type", event.Result.Data.Type)
-				if el.follower != nil {
-					if block, err := parseNewBlockInfo(&event); err == nil {
-						el.follower.NodeBlock(block.Height, block.Hash)
-					}
+				if el.blocks != nil {
+					el.blocks.fromNode(ctx, &event)
+				} else {
+					blockQueue.In <- &event
 				}
-				blockQueue.In <- &event
 				continue
 			}
 
